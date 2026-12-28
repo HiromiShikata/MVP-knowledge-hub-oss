@@ -1,3 +1,3 @@
 # MVP-knowledge-hub-oss
 
-Knowledge hub MVP, a prototype. This repository is the open-source release of the prototype, and customer-specific data is not included. The code is released under the MIT License.
+Knowledge hub MVP, a prototype. This repository currently holds only the repository scaffold and license files; the application code is not published here yet. Customer-specific data is not included.
