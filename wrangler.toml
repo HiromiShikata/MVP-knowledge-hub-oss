@@ -9,3 +9,6 @@ binding = "DB"
 database_name = "mvp-knowledge-hub"
 database_id = "local"
 migrations_dir = "migrations"
+
+[[send_email]]
+name = "EMAIL"

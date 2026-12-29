@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS error_notifications (fingerprint TEXT NOT NULL, day TEXT NOT NULL, state TEXT NOT NULL, occurrences INTEGER NOT NULL DEFAULT 1, claimed_at TEXT NOT NULL, PRIMARY KEY (fingerprint, day));
