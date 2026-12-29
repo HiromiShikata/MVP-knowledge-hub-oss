@@ -1,5 +1,5 @@
 import type { PasswordReset } from "../../domain/entity/PasswordReset";
-import type { PasswordResetRepository } from "../../domain/usecase/adapter-interface/PasswordResetRepository";
+import type { PasswordResetCompletion, PasswordResetRepository } from "../../domain/usecase/adapter-interface/PasswordResetRepository";
 
 type PasswordResetRow = {
 	id: string;
@@ -46,15 +46,33 @@ export class D1PasswordResetRepository implements PasswordResetRepository {
 		]);
 	}
 
-	async consume(id: string, usedAt: string, nowIso: string) {
-		const result = await this.database
-			.prepare("UPDATE password_resets SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>?")
-			.bind(usedAt, id, nowIso)
-			.run();
-		return result.meta.changes === 1;
-	}
-
-	async markAllUnusedByUser(userId: string, usedAt: string) {
-		await this.database.prepare("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL").bind(usedAt, userId).run();
+	// The first statement claims the reset. Every later statement runs only when that claim marked this reset as used at usedAt,
+	// so a failed or already-used claim writes nothing. A failing statement rolls back the whole batch.
+	async complete(completion: PasswordResetCompletion) {
+		const { resetId, userId, passwordHash, usedAt, auditLog } = completion;
+		const claimed = "EXISTS (SELECT 1 FROM password_resets WHERE id=? AND used_at=?)";
+		const claimBinds = [resetId, usedAt];
+		const result = await this.database.batch([
+			this.database.prepare("UPDATE password_resets SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>?").bind(usedAt, resetId, usedAt),
+			this.database.prepare(`UPDATE users SET password_hash=? WHERE id=? AND ${claimed}`).bind(passwordHash, userId, ...claimBinds),
+			this.database.prepare(`DELETE FROM sessions WHERE user_id=? AND ${claimed}`).bind(userId, ...claimBinds),
+			this.database.prepare(`UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL AND ${claimed}`).bind(usedAt, userId, ...claimBinds),
+			this.database
+				.prepare(
+					`INSERT INTO audit_logs (id,tenant_id,actor_user_id,action,target_type,target_id,target_label,created_at) SELECT ?,?,?,?,?,?,?,? WHERE ${claimed}`,
+				)
+				.bind(
+					auditLog.id,
+					auditLog.tenantId,
+					auditLog.actorUserId,
+					auditLog.action,
+					auditLog.targetType,
+					auditLog.targetId,
+					auditLog.targetLabel,
+					auditLog.createdAt,
+					...claimBinds,
+				),
+		]);
+		return result[0]?.meta.changes === 1;
 	}
 }

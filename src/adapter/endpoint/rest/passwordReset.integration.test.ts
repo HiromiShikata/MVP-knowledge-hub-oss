@@ -41,7 +41,7 @@ const environmentWith = (recording: ReturnType<typeof createRecordingSendEmail>)
 	DB: env.DB,
 	EMAIL: recording.binding,
 	MAIL_SENDER_ADDRESS: "sender@example.com",
-	PUBLIC_APP_ORIGIN: appOrigin,
+	PUBLIC_APP_URL: appOrigin,
 });
 
 const callApi = async (recording: ReturnType<typeof createRecordingSendEmail>, path: string, method: string, body?: unknown, cookie?: string) => {
@@ -113,7 +113,7 @@ describe("password reset at the REST boundary", () => {
 		const ctx = createExecutionContext();
 		const response = await handleApiRequest(
 			jsonRequest("/api/password-reset-requests", "POST", { email: account.email }),
-			{ DB: env.DB, MAIL_SENDER_ADDRESS: "sender@example.com", PUBLIC_APP_ORIGIN: appOrigin },
+			{ DB: env.DB, MAIL_SENDER_ADDRESS: "sender@example.com", PUBLIC_APP_URL: appOrigin },
 			ctx,
 		);
 		await waitOnExecutionContext(ctx);

@@ -67,14 +67,16 @@ const createHarness = (
 			for (const existing of resets) if (existing.userId === reset.userId && existing.usedAt === null) existing.usedAt = supersededAt;
 			resets.push(reset);
 		},
-		consume: async (id, usedAt, nowIso) => {
-			const reset = resets.find((candidate) => candidate.id === id);
-			if (!reset || reset.usedAt !== null || reset.expiresAt <= nowIso) return false;
-			reset.usedAt = usedAt;
+		complete: async (completion) => {
+			const reset = resets.find((candidate) => candidate.id === completion.resetId);
+			if (!reset || reset.usedAt !== null || reset.expiresAt <= completion.usedAt) return false;
+			reset.usedAt = completion.usedAt;
+			const user = users.get(completion.userId);
+			if (user) users.set(user.id, { ...user, passwordHash: completion.passwordHash });
+			sessionsDeletedFor.push(completion.userId);
+			for (const other of resets) if (other.userId === completion.userId && other.usedAt === null) other.usedAt = completion.usedAt;
+			auditLogs.push(completion.auditLog);
 			return true;
-		},
-		markAllUnusedByUser: async (userId, usedAt) => {
-			for (const reset of resets) if (reset.userId === userId && reset.usedAt === null) reset.usedAt = usedAt;
 		},
 	};
 	const useCase = new PasswordResetUseCase(
@@ -82,16 +84,8 @@ const createHarness = (
 			users: {
 				findById: async (id) => users.get(id) ?? null,
 				findByEmail: async (email) => [...users.values()].find((candidate) => candidate.email === email) ?? null,
-				update: async (updated) => {
-					users.set(updated.id, { ...users.get(updated.id), ...updated } as UserWithAssignments);
-				},
 			},
 			tenants: { findByIdOrSlug: async () => tenant },
-			sessions: {
-				deleteByUser: async (userId) => {
-					sessionsDeletedFor.push(userId);
-				},
-			},
 			auditLogs: {
 				insert: async (entry) => {
 					auditLogs.push(entry);

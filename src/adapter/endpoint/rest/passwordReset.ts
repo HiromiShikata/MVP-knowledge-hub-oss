@@ -13,7 +13,7 @@ export type PasswordResetEnvironment = {
 	EMAIL?: SendEmail;
 	MAIL_SENDER_ADDRESS?: string;
 	OPERATOR_EMAIL_ADDRESS?: string;
-	PUBLIC_APP_ORIGIN?: string;
+	PUBLIC_APP_URL?: string;
 };
 
 const unboundMailSender: MailSender = {
@@ -28,13 +28,12 @@ const createUseCase = (environment: PasswordResetEnvironment) => {
 		{
 			users: repositories.users,
 			tenants: repositories.tenants,
-			sessions: repositories.sessions,
 			auditLogs: repositories.auditLogs,
 			passwordResets: new D1PasswordResetRepository(environment.DB),
 		},
 		environment.EMAIL ? new CloudflareMailSender(environment.EMAIL) : unboundMailSender,
 		workerClock,
-		{ appOrigin: environment.PUBLIC_APP_ORIGIN?.trim() ?? "", sender: environment.MAIL_SENDER_ADDRESS?.trim() ?? "" },
+		{ appOrigin: environment.PUBLIC_APP_URL?.trim() ?? "", sender: environment.MAIL_SENDER_ADDRESS?.trim() ?? "" },
 	);
 };
 

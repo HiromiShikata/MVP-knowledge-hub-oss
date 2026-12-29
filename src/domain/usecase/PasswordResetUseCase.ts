@@ -7,16 +7,14 @@ import type { AuditLogRepository } from "./adapter-interface/AuditLogRepository"
 import type { Clock } from "./adapter-interface/Clock";
 import type { MailSender } from "./adapter-interface/MailSender";
 import type { PasswordResetRepository } from "./adapter-interface/PasswordResetRepository";
-import type { SessionRepository } from "./adapter-interface/SessionRepository";
 import type { TenantRepository } from "./adapter-interface/TenantRepository";
 import type { UserRepository } from "./adapter-interface/UserRepository";
 import { DomainError } from "./DomainError";
 import type { Input } from "./input";
 
 export type PasswordResetDependencies = {
-	users: Pick<UserRepository, "findById" | "findByEmail" | "update">;
+	users: Pick<UserRepository, "findById" | "findByEmail">;
 	tenants: Pick<TenantRepository, "findByIdOrSlug">;
-	sessions: Pick<SessionRepository, "deleteByUser">;
 	auditLogs: Pick<AuditLogRepository, "insert">;
 	passwordResets: PasswordResetRepository;
 };
@@ -77,20 +75,26 @@ export class PasswordResetUseCase {
 		const user = await this.repositories.users.findById(reset.userId);
 		if (user?.status !== "active" || user.tenantId !== reset.tenantId) throw new DomainError("password_reset_not_found");
 		const passwordHash = await hashPassword(password);
-		if (!(await this.repositories.passwordResets.consume(reset.id, nowIso, nowIso))) throw new DomainError("password_reset_used");
-		await this.repositories.users.update({ ...user, passwordHash });
-		await this.repositories.sessions.deleteByUser(user.id);
-		await this.repositories.passwordResets.markAllUnusedByUser(user.id, nowIso);
-		await this.recordAudit(reset.tenantId, user.id, "password_reset.completed", user.name, nowIso);
+		const completed = await this.repositories.passwordResets.complete({
+			resetId: reset.id,
+			userId: user.id,
+			passwordHash,
+			usedAt: nowIso,
+			auditLog: {
+				id: crypto.randomUUID(),
+				tenantId: reset.tenantId,
+				actorUserId: user.id,
+				action: "password_reset.completed",
+				targetType: "user",
+				targetId: user.id,
+				targetLabel: user.name,
+				createdAt: nowIso,
+			},
+		});
+		if (!completed) throw new DomainError("password_reset_used");
 	}
 
-	private async recordAudit(
-		tenantId: string,
-		userId: string,
-		action: "password_reset.requested" | "password_reset.completed",
-		userName: string,
-		createdAt: string,
-	) {
+	private async recordAudit(tenantId: string, userId: string, action: "password_reset.requested", userName: string, createdAt: string) {
 		await this.repositories.auditLogs.insert({
 			id: crypto.randomUUID(),
 			tenantId,

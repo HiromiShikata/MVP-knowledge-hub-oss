@@ -22,8 +22,8 @@ export type ApiEnvironment = BillingEnvironment & {
 	EMAIL?: SendEmail;
 	MAIL_SENDER_ADDRESS?: string;
 	OPERATOR_EMAIL_ADDRESS?: string;
-	PUBLIC_APP_ORIGIN?: string;
 	AI?: Ai;
+	PUBLIC_APP_URL?: string;
 	PAID_ACCESS_GATE?: string;
 };
 
