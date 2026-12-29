@@ -198,4 +198,41 @@ describe("password reset at the REST boundary", () => {
 		const accepted = await callApi(recording, `/api/password-resets/${token}/completion`, "POST", { password: newPassword });
 		expect(accepted.status).toBe(204);
 	});
+
+	it("builds the reset link from PUBLIC_APP_URL", async () => {
+		const account = await seedAccount();
+		const recording = createRecordingSendEmail();
+		const ctx = createExecutionContext();
+		const response = await handleApiRequest(
+			jsonRequest("/api/password-reset-requests", "POST", { email: account.email }),
+			{ DB: env.DB, EMAIL: recording.binding, MAIL_SENDER_ADDRESS: "sender@example.com", PUBLIC_APP_URL: appOrigin },
+			ctx,
+		);
+		await waitOnExecutionContext(ctx);
+
+		expect(response.status).toBe(202);
+		expect(recording.messages).toHaveLength(1);
+		expect(recording.messages[0]?.text).toContain(`${appOrigin}/password-reset/`);
+	});
+
+	it("keeps the link usable and the password unchanged when the password write fails", async () => {
+		const account = await seedAccount();
+		const recording = createRecordingSendEmail();
+		await callApi(recording, "/api/password-reset-requests", "POST", { email: account.email });
+		const token = tokenFromLastMail(recording);
+
+		await env.DB.prepare("CREATE TRIGGER fail_password_write BEFORE UPDATE OF password_hash ON users BEGIN SELECT RAISE(ABORT, 'forced failure'); END").run();
+		try {
+			const failed = await callApi(recording, `/api/password-resets/${token}/completion`, "POST", { password: newPassword });
+			expect(failed.status).not.toBe(204);
+		} finally {
+			await env.DB.prepare("DROP TRIGGER fail_password_write").run();
+		}
+
+		const stored = await env.DB.prepare("SELECT used_at FROM password_resets WHERE user_id=?").bind(account.id).first<{ used_at: string | null }>();
+		expect(stored?.used_at).toBeNull();
+		expect((await callApi(recording, "/api/sessions", "POST", { email: account.email, password: oldPassword })).status).toBe(201);
+		const retry = await callApi(recording, `/api/password-resets/${token}/completion`, "POST", { password: newPassword });
+		expect(retry.status).toBe(204);
+	});
 });
