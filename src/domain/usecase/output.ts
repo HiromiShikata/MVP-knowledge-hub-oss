@@ -61,6 +61,7 @@ export type AuditAction =
 	| "organization.updated"
 	| "organization.deleted"
 	| "organization.imported"
+	| "two_factor.enrollment_started"
 	| "knowledgeSource.created"
 	| "knowledgeSource.refreshed"
 	| "billing.checkout_started"

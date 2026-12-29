@@ -324,6 +324,13 @@ describe("TwoFactorUseCase", () => {
 		expect(JSON.stringify(state.auditLogs)).not.toContain(secret);
 	});
 
+	it("writes an audit entry when enrollment begins, without the setup secret", async () => {
+		const { repositories, state } = createRepositories({ ...enabledFactor(null), enabledAt: null });
+		const useCase = new TwoFactorUseCase(repositories, cipher, clock);
+		await useCase.beginEnrollment(current);
+		expect(state.auditLogs).toEqual([expect.objectContaining({ tenantId: tenant.id, action: "two_factor.enrollment_started", targetId: user.id })]);
+	});
+
 	it("writes an enable audit entry without a tenant for a tenantless user", async () => {
 		const { repositories, state } = createRepositories({ ...enabledFactor(null), enabledAt: null, pendingSecretCiphertext: `encrypted:${secret}` });
 		const useCase = new TwoFactorUseCase(repositories, cipher, clock);

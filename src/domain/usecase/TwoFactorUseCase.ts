@@ -44,7 +44,7 @@ export class TwoFactorUseCase {
 	}
 	private record(
 		current: CurrentUser,
-		action: "two_factor.enabled" | "two_factor.disabled" | "two_factor.reset" | "two_factor_policy.updated",
+		action: "two_factor.enrollment_started" | "two_factor.enabled" | "two_factor.disabled" | "two_factor.reset" | "two_factor_policy.updated",
 		targetId: string,
 		label: string,
 	) {
@@ -81,6 +81,7 @@ export class TwoFactorUseCase {
 			failedAttemptCount: existing?.failedAttemptCount ?? 0,
 			lockedUntil: existing?.lockedUntil ?? null,
 		});
+		await this.record(current, "two_factor.enrollment_started", current.user.id, current.user.name);
 		return {
 			secret,
 			otpauthUri: `otpauth://totp/${twoFactorIssuer}:${encodeURIComponent(current.user.email)}?secret=${secret}&issuer=${twoFactorIssuer}&algorithm=SHA1&digits=6&period=30`,
