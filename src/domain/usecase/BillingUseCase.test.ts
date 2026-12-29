@@ -100,6 +100,7 @@ type Recorded = { processed: ProcessedEvent; change: SubscriptionChange | null }
 
 const createFakes = (
 	options: {
+		publicAppUrl?: string | null;
 		live?: Subscription | null;
 		plan?: Plan | null;
 		processed?: string[];
@@ -178,7 +179,13 @@ const createFakes = (
 		listByTenant: async () => ({ items: [], total: 0 }),
 	};
 	const useClock: Clock = { now: () => new Date(currentIso) };
-	const usecase = new BillingUseCase(billing, () => gateway, useClock, publicAppUrl, auditLogRepository);
+	const usecase = new BillingUseCase(
+		billing,
+		() => gateway,
+		useClock,
+		options.publicAppUrl === undefined ? publicAppUrl : options.publicAppUrl,
+		auditLogRepository,
+	);
 	return {
 		usecase,
 		recorded,
@@ -196,6 +203,27 @@ const createFakes = (
 
 const base = { eventId: "evt_1", createdSeconds: nowSeconds };
 const processedAt = { eventId: "evt_1", receivedAt: nowIso };
+
+describe("BillingUseCase without PUBLIC_APP_URL", () => {
+	it.each([
+		{ name: "is unset", publicAppUrl: null },
+		{ name: "is empty", publicAppUrl: "" },
+	])("refuses a checkout with billing_not_configured naming only PUBLIC_APP_URL when it $name", async ({ publicAppUrl: value }) => {
+		const { usecase, checkouts } = createFakes({ publicAppUrl: value });
+		const thrown = await usecase.createCheckoutSession(ownerOf("tenant-1"), tenant, { planId: "plan-1" }).catch((error: unknown) => error);
+		expect(thrown).toBeInstanceOf(DomainError);
+		expect(thrown).toMatchObject({ code: "billing_not_configured", values: { setting: "PUBLIC_APP_URL" } });
+		expect(checkouts).toEqual([]);
+	});
+
+	it("refuses a customer portal with billing_not_configured naming only PUBLIC_APP_URL", async () => {
+		const { usecase, portals } = createFakes({ live: liveSubscription("active"), publicAppUrl: null });
+		const thrown = await usecase.createCustomerPortalSession(ownerOf("tenant-1"), tenant).catch((error: unknown) => error);
+		expect(thrown).toBeInstanceOf(DomainError);
+		expect(thrown).toMatchObject({ code: "billing_not_configured", values: { setting: "PUBLIC_APP_URL" } });
+		expect(portals).toEqual([]);
+	});
+});
 
 describe("BillingUseCase.createCheckoutSession", () => {
 	it("creates a card-only subscription checkout for the plan of the tenant's owner", async () => {

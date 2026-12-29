@@ -58,10 +58,13 @@ describe("requiresPaidAccess", () => {
 
 describe("isPaidAccessGateEnabled", () => {
 	it.each([
-		{ value: null, enabled: true },
-		{ value: "", enabled: true },
+		{ value: null, enabled: false },
+		{ value: "", enabled: false },
 		{ value: "enabled", enabled: true },
-		{ value: "off", enabled: true },
+		{ value: "ENABLED", enabled: false },
+		{ value: " enabled", enabled: false },
+		{ value: "off", enabled: false },
+		{ value: "true", enabled: false },
 		{ value: "disabled", enabled: false },
 	])("treats PAID_ACCESS_GATE $value as enabled=$enabled", ({ value, enabled }) => {
 		expect(isPaidAccessGateEnabled(value)).toBe(enabled);

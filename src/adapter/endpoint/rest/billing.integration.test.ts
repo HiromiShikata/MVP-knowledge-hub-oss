@@ -44,6 +44,13 @@ describe("billing payment gate and Stripe webhook", () => {
 		expect(await responseJson(status)).toMatchObject({ paidAccess: true, subscription: { status: "active", planId: "plan-test" } });
 	});
 
+	it("answers 503 naming only PUBLIC_APP_URL when the portal is requested without it", async () => {
+		const owner = await login("owner@example.com", password);
+		const portal = await SELF.fetch(jsonRequest("/api/tenants/tenant-example/billing/customer-portal-sessions", "POST", undefined, owner.cookie as string));
+		expect(portal.status).toBe(503);
+		expect(await responseJson(portal)).toEqual({ setting: "PUBLIC_APP_URL", error: "billing_not_configured" });
+	});
+
 	it("refuses an invalid signature and a stale timestamp with 400", async () => {
 		const event = invoiceEvent("evt-bad-signature", "invoice.payment_failed", Math.floor(Date.now() / 1000));
 		const wrongSecret = await SELF.fetch(signedWebhook(event, { secret: "whsec_other" }));
