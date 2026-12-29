@@ -55,10 +55,58 @@ describe("StripePaymentGateway.createCheckoutSession", () => {
 		});
 	});
 
-	it("throws when Stripe answers with a non-success status, without the response body", async () => {
+	it("retries a concurrent idempotency conflict and returns the session from Stripe", async () => {
+		const captured: Captured[] = [];
+		let attempts = 0;
 		const gateway = new StripePaymentGateway(
 			"sk_test_unit",
-			fakeFetch(() => jsonResponse({ error: { message: "secret detail" } }, 400), []),
+			fakeFetch(() => {
+				attempts += 1;
+				return attempts === 1
+					? jsonResponse({ error: { message: "request in progress" } }, 409)
+					: jsonResponse({ id: "cs_2", url: "https://checkout.stripe.com/c/pay/cs_2" });
+			}, captured),
+		);
+		const input = {
+			tenantId: "tenant-1",
+			planId: "plan-1",
+			stripePriceId: "price_1",
+			successUrl: "https://app.example.test/billing/success",
+			cancelUrl: "https://app.example.test/billing/cancel",
+			idempotencyKey: "key-1",
+		};
+
+		expect(await gateway.createCheckoutSession(input)).toEqual({ url: "https://checkout.stripe.com/c/pay/cs_2" });
+		expect(captured).toHaveLength(2);
+		expect(captured[1].headers["Idempotency-Key"]).toBe(captured[0].headers["Idempotency-Key"]);
+		expect(captured[1].body).toBe(captured[0].body);
+	});
+
+	it("fails after three retries when the idempotency conflict persists", async () => {
+		const captured: Captured[] = [];
+		const gateway = new StripePaymentGateway(
+			"sk_test_unit",
+			fakeFetch(() => jsonResponse({ error: { message: "request in progress" } }, 409), captured),
+		);
+
+		await expect(
+			gateway.createCheckoutSession({
+				tenantId: "tenant-1",
+				planId: "plan-1",
+				stripePriceId: "price_1",
+				successUrl: "https://app.example.test/billing/success",
+				cancelUrl: "https://app.example.test/billing/cancel",
+				idempotencyKey: "key-1",
+			}),
+		).rejects.toThrow("Stripe request failed: /v1/checkout/sessions 409");
+		expect(captured).toHaveLength(4);
+	});
+
+	it.each([400, 500])("fails immediately for a %s response", async (status) => {
+		const captured: Captured[] = [];
+		const gateway = new StripePaymentGateway(
+			"sk_test_unit",
+			fakeFetch(() => jsonResponse({ error: { message: "secret detail" } }, status), captured),
 		);
 		await expect(
 			gateway.createCheckoutSession({
@@ -69,7 +117,8 @@ describe("StripePaymentGateway.createCheckoutSession", () => {
 				cancelUrl: "https://app.example.test/c",
 				idempotencyKey: "key-1",
 			}),
-		).rejects.toThrow("Stripe request failed: /v1/checkout/sessions 400");
+		).rejects.toThrow(`Stripe request failed: /v1/checkout/sessions ${status}`);
+		expect(captured).toHaveLength(1);
 	});
 });
 
