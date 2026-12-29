@@ -37,7 +37,6 @@ const readLimited = async (response: Response): Promise<ArrayBuffer> => {
 	return bytes.buffer as ArrayBuffer;
 };
 
-// The page is decoded to text before the rewriter sees it, so the rewriter never has to guess the source encoding.
 const decodeBody = (bytes: ArrayBuffer, contentType: string): string => {
 	const head = new Uint8Array(bytes.slice(0, 2048));
 	const latin = String.fromCharCode(...head);
