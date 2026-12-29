@@ -10,6 +10,8 @@ import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
 import { UserImportUseCase } from "../../../domain/usecase/UserImportUseCase";
 import { UserUseCase } from "../../../domain/usecase/UserUseCase";
 import { json, noContent, pageParameters } from "./http";
+import type { ApiEnvironment } from "./index";
+import { knowledgeRoutes } from "./knowledgeRoutes";
 
 export type TenantRequest = {
 	repositories: Repositories;
@@ -19,9 +21,11 @@ export type TenantRequest = {
 	url: URL;
 	input: Input;
 	resourceId: string;
+	environment: ApiEnvironment;
 };
 
-type Route = [method: string, pattern: RegExp, handle: (request: TenantRequest) => Promise<Response>];
+export type TenantRoute = [method: string, pattern: RegExp, handle: (request: TenantRequest) => Promise<Response>];
+type Route = TenantRoute;
 
 const paged = <Item>(url: URL, items: Item[]) => {
 	const { limit, offset } = pageParameters(url);
@@ -136,4 +140,5 @@ export const tenantRoutes: Route[] = [
 		/^organization-imports$/,
 		async ({ repositories, clock, current, tenant, input }) => json(await new OrganizationImportUseCase(repositories, clock).create(current, tenant, input)),
 	],
+	...knowledgeRoutes,
 ];

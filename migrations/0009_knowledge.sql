@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS knowledge_sources (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, organization_id TEXT NOT NULL, url TEXT NOT NULL, current_version_id TEXT, last_fetched_at TEXT, created_at TEXT NOT NULL, UNIQUE(organization_id,url));
+CREATE TABLE IF NOT EXISTS knowledge_document_versions (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, source_id TEXT NOT NULL, version_number INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, content_hash TEXT NOT NULL, fetched_at TEXT NOT NULL, UNIQUE(source_id,version_number));
+CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_document_search USING fts5(version_id UNINDEXED, title, body, tokenize='trigram');
+CREATE TABLE IF NOT EXISTS knowledge_questions (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('answered','no_evidence')), answer TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS knowledge_questions_by_user ON knowledge_questions (tenant_id,user_id,created_at);
+CREATE TABLE IF NOT EXISTS knowledge_answer_citations (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, question_id TEXT NOT NULL, citation_number INTEGER NOT NULL, version_id TEXT NOT NULL, UNIQUE(question_id,citation_number));

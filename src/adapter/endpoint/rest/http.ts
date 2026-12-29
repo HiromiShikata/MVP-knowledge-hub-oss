@@ -21,6 +21,10 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	owner_role_fixed: 409,
 	organization_cycle: 409,
 	has_children: 409,
+	knowledge_url_rejected: 400,
+	knowledge_fetch_failed: 502,
+	source_taken: 409,
+	answer_unavailable: 503,
 };
 
 const maximumBodyBytes = 1_000_000;

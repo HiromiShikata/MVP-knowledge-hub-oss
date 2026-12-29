@@ -123,6 +123,42 @@ const userImportValidator = objectShape({
 	created: arrayValidator(objectShape({ email: stringValidator, invitationPath: stringValidator })),
 	updated: arrayValidator(stringValidator),
 });
+const nullableNumberValidator: ApiValidator = (value, path) => (value === null ? [] : numberValidator(value, path));
+const knowledgeSourceFields = {
+	id: stringValidator,
+	organizationId: stringValidator,
+	url: stringValidator,
+	currentVersionNumber: nullableNumberValidator,
+	lastFetchedAt: nullableStringValidator,
+	createdAt: stringValidator,
+};
+const knowledgeSourceValidator = objectShape(knowledgeSourceFields);
+const knowledgeSourceListItemValidator = objectShape({ ...knowledgeSourceFields, organizationName: stringValidator });
+const knowledgeRefreshValidator = objectShape({ ...knowledgeSourceFields, changed: booleanValidator });
+const knowledgeCitationValidator = objectShape({
+	number: numberValidator,
+	sourceId: stringValidator,
+	url: stringValidator,
+	title: stringValidator,
+	versionNumber: numberValidator,
+});
+const knowledgeAnswerValidator = objectShape({
+	id: stringValidator,
+	status: literalValidator(["answered", "no_evidence"]),
+	answer: nullableStringValidator,
+	citations: arrayValidator(knowledgeCitationValidator),
+	createdAt: stringValidator,
+});
+const knowledgeHistoryItemValidator = objectShape({
+	id: stringValidator,
+	question: stringValidator,
+	status: literalValidator(["answered", "no_evidence"]),
+	withheld: booleanValidator,
+	answer: nullableStringValidator,
+	citations: arrayValidator(knowledgeCitationValidator),
+	createdAt: stringValidator,
+});
+
 const errorValidator = objectShape({
 	error: stringValidator,
 	rows: (value, path) => (value === undefined ? [] : arrayValidator(importRowErrorValidator)(value, path)),
@@ -163,6 +199,11 @@ const responseValidators: Record<string, ApiValidator> = {
 	"POST /api/tenants/{tenantId}/organizations": organizationMutationValidator,
 	"PUT /api/tenants/{tenantId}/organizations/{organizationId}": organizationMutationValidator,
 	"POST /api/tenants/{tenantId}/organization-imports": organizationImportValidator,
+	"GET /api/tenants/{tenantId}/knowledge-sources": pagedValidator(knowledgeSourceListItemValidator),
+	"POST /api/tenants/{tenantId}/knowledge-sources": knowledgeSourceValidator,
+	"POST /api/tenants/{tenantId}/knowledge-sources/{sourceId}/refresh": knowledgeRefreshValidator,
+	"GET /api/tenants/{tenantId}/knowledge-questions": pagedValidator(knowledgeHistoryItemValidator),
+	"POST /api/tenants/{tenantId}/knowledge-questions": knowledgeAnswerValidator,
 };
 
 export const validateApiResponse = (endpointName: string, body: unknown): { ok: boolean; errors: string[] } => {
