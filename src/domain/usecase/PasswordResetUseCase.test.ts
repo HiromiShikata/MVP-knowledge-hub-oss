@@ -62,7 +62,10 @@ const createHarness = (
 	const auditLogs: AuditLog[] = [];
 	const passwordResets: PasswordResetRepository = {
 		findByTokenHash: async (tokenHash) => resets.find((reset) => reset.tokenHash === tokenHash) ?? null,
-		countCreatedSince: async (userId, sinceIso) => resets.filter((reset) => reset.userId === userId && reset.createdAt > sinceIso).length,
+		countCreatedSince: async (userId, sinceIso) => {
+			await Promise.resolve();
+			return resets.filter((reset) => reset.userId === userId && reset.createdAt > sinceIso).length;
+		},
 		issue: async (reset, supersededAt) => {
 			for (const existing of resets) if (existing.userId === reset.userId && existing.usedAt === null) existing.usedAt = supersededAt;
 			resets.push(reset);
@@ -184,6 +187,14 @@ describe("PasswordResetUseCase.request", () => {
 		harness.advance(oneHourMilliseconds + 1000);
 		await harness.useCase.request(activeUser.email);
 		expect(harness.sent).toHaveLength(4);
+	});
+
+	it("never sends more than three links when requests for one user run at the same time", async () => {
+		const harness = createHarness();
+
+		await Promise.all(Array.from({ length: 5 }, () => harness.useCase.request(activeUser.email)));
+		expect(harness.sent).toHaveLength(3);
+		expect(harness.resets).toHaveLength(3);
 	});
 
 	it("makes an earlier link unusable when a new link is issued", async () => {
