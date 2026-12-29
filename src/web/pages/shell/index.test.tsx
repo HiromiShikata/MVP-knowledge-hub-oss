@@ -41,16 +41,18 @@ describe("ShellPage", () => {
 		expect(await screen.findByText("ログイン画面")).toBeTruthy();
 	});
 
-	it("shows the navigation items the signed-in user's permissions allow", async () => {
+	it("lists only the screens that exist, marks the current one, and groups them", async () => {
 		vi.stubGlobal(
 			"fetch",
-			vi.fn(async () => jsonResponse(200, me(["knowledge.read"]))),
+			vi.fn(async () => jsonResponse(200, me(["knowledge.read", "member.manage"]))),
 		);
 		renderShell("/");
 		expect(await screen.findByText("ホーム画面")).toBeTruthy();
 		const navigation = screen.getByRole("navigation", { name: "主要な項目" });
-		expect(navigation.textContent).toContain("ナレッジ");
+		expect(navigation.textContent).toContain("業務");
+		expect(navigation.textContent).toContain("ホーム");
 		expect(navigation.textContent).not.toContain("ユーザー");
+		expect(screen.getByRole("link", { name: "ホーム" }).getAttribute("aria-current")).toBe("page");
 	});
 
 	it("ends the session and moves to the login screen on logout", async () => {

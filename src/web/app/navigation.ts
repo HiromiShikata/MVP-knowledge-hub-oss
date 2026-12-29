@@ -1,13 +1,24 @@
-import type { PermissionCode } from "../../../src/domain/entity/Permission";
+import { House, type LucideIcon } from "lucide-react";
+import type { AppLayoutNavigationGroup } from "../components/layout/AppLayout";
 
-export type NavigationItem = { label: string; path: string; permission: PermissionCode };
+export type NavigationGroup = "業務" | "設定";
 
-export const navigationItems: NavigationItem[] = [
-	{ label: "ナレッジ", path: "/knowledge", permission: "knowledge.read" },
-	{ label: "ユーザー", path: "/users", permission: "member.manage" },
-	{ label: "ロールと権限", path: "/roles", permission: "role.manage" },
-	{ label: "監査ログ", path: "/audit-logs", permission: "auditLog.read" },
-];
+export type NavigationItem = { group: NavigationGroup; label: string; path: string; icon: LucideIcon };
 
-export const visibleNavigationItems = (permissions: readonly PermissionCode[]): NavigationItem[] =>
-	navigationItems.filter((item) => permissions.includes(item.permission));
+// Lists only the screens whose route the app registers. A screen is added here together with its route.
+export const navigationItems: NavigationItem[] = [{ group: "業務", label: "ホーム", path: "/", icon: House }];
+
+export const navigationGroupOrder: readonly NavigationGroup[] = ["業務", "設定"];
+
+export const isCurrentPath = (pathname: string, path: string): boolean =>
+	path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
+
+export const navigationGroupsFor = (pathname: string): AppLayoutNavigationGroup[] =>
+	navigationGroupOrder
+		.map((group) => ({
+			label: group,
+			items: navigationItems
+				.filter((item) => item.group === group)
+				.map((item) => ({ label: item.label, to: item.path, icon: item.icon, current: isCurrentPath(pathname, item.path) })),
+		}))
+		.filter((group) => group.items.length > 0);

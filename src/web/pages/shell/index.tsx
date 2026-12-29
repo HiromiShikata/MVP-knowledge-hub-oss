@@ -1,6 +1,6 @@
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { productName } from "../../app/config";
-import { visibleNavigationItems } from "../../app/navigation";
+import { navigationGroupsFor } from "../../app/navigation";
 import { AppLayout } from "../../components/layout/AppLayout";
 import { Alert } from "../../components/ui/alert";
 import { LoadingBand } from "../../components/ui/loading-band";
@@ -22,11 +22,7 @@ export const ShellPage = () => {
 			tenantName={user.tenant?.name ?? null}
 			userName={user.name}
 			isOwner={user.isOwner}
-			navigation={visibleNavigationItems(user.permissions).map((item) => ({
-				label: item.label,
-				to: item.path,
-				current: location.pathname.startsWith(item.path),
-			}))}
+			navigation={navigationGroupsFor(location.pathname)}
 			renderLink={({ to, current, className, children }) => (
 				<NavLink to={to} aria-current={current ? "page" : undefined} className={className}>
 					{children}

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { House } from "lucide-react";
 import { AppLayout } from "./AppLayout";
 
 const meta = {
@@ -10,10 +11,7 @@ const meta = {
 		tenantName: "サンプル組織",
 		userName: "全体管理者",
 		isOwner: true,
-		navigation: [
-			{ label: "ナレッジ", to: "/knowledge", current: true },
-			{ label: "ユーザー", to: "/users", current: false },
-		],
+		navigation: [{ label: "業務", items: [{ label: "ホーム", to: "/", icon: House, current: true }] }],
 		renderLink: ({ to, className, children }) => (
 			<a href={to} className={className}>
 				{children}
