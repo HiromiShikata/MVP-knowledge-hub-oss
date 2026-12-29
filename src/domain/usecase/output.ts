@@ -47,6 +47,8 @@ export type AuditAction =
 	| "setting.updated"
 	| "invitation.issued"
 	| "invitation.accepted"
+	| "password_reset.requested"
+	| "password_reset.completed"
 	| "user.created"
 	| "user.enabled"
 	| "user.disabled"

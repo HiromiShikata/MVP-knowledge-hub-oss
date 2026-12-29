@@ -13,6 +13,7 @@ import { createD1Repositories } from "../../repository/createD1Repositories";
 import { D1BillingRepository } from "../../repository/D1BillingRepository";
 import { type BillingEnvironment, handleBilling } from "./billingEndpoint";
 import { errorResponse, json, noContent, pageParameters, readInput, sessionCookie, sessionToken } from "./http";
+import { handlePasswordReset } from "./passwordReset";
 import { handleStripeWebhook } from "./stripeWebhook";
 import { tenantRoutes } from "./tenantRoutes";
 
@@ -21,6 +22,7 @@ export type ApiEnvironment = BillingEnvironment & {
 	EMAIL?: SendEmail;
 	MAIL_SENDER_ADDRESS?: string;
 	OPERATOR_EMAIL_ADDRESS?: string;
+	PUBLIC_APP_ORIGIN?: string;
 	AI?: Ai;
 	PAID_ACCESS_GATE?: string;
 };
@@ -93,6 +95,7 @@ export const handleApiRequest = async (request: Request, environment: ApiEnviron
 		if (url.pathname === "/api/health") return json({ commit: environment.GIT_COMMIT ?? "local" });
 		const repositories = createD1Repositories(environment.DB);
 		return (
+			(await handlePasswordReset(request, url, environment, ctx)) ??
 			(await handlePublic(request, url, repositories, workerClock, environment)) ??
 			(await handleAuthenticated(request, url, repositories, workerClock, environment))
 		);
