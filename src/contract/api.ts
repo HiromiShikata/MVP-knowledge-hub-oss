@@ -169,6 +169,7 @@ const responseValidators: Record<string, ApiValidator> = {
 	"POST /api/sessions": objectShape({ user: meValidator }),
 	"GET /api/invitations/{token}": invitationDetailValidator,
 	"POST /api/invitations/{token}/acceptance": objectShape({ user: meValidator }),
+	"POST /api/password-reset-requests": objectShape({ status: literalValidator(["accepted"]) }),
 	"GET /api/me": meValidator,
 	"GET /api/users": pagedValidator(userValidator),
 	"GET /api/tenants": pagedValidator(tenantValidator),
