@@ -42,6 +42,10 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	two_factor_not_enabled: 409,
 	two_factor_enrollment_missing: 409,
 	two_factor_setup_required: 403,
+	sign_up_closed: 403,
+	sign_up_not_found: 404,
+	sign_up_expired: 410,
+	sign_up_used: 410,
 };
 
 const maximumBodyBytes = 1_000_000;

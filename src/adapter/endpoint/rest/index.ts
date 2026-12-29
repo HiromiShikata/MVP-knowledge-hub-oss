@@ -16,6 +16,7 @@ import { D1BillingRepository } from "../../repository/D1BillingRepository";
 import { type BillingEnvironment, handleBilling } from "./billingEndpoint";
 import { errorResponse, json, noContent, pageParameters, readInput, sessionCookie, sessionToken } from "./http";
 import { handlePasswordReset } from "./passwordReset";
+import { handleSignUpPublic, handleSignUpSettings } from "./signUpRoutes";
 import { handleStripeWebhook } from "./stripeWebhook";
 import { tenantRoutes } from "./tenantRoutes";
 
@@ -30,6 +31,7 @@ export type ApiEnvironment = BillingEnvironment & {
 	PASSWORD_RESET_ENABLED?: string;
 	SECRET_ENCRYPTION_KEY?: string;
 	CONTRACT_END_ENABLED?: string;
+	PUBLIC_BASE_URL?: string;
 };
 
 const requireSameOrigin = (request: Request, url: URL) => {
@@ -92,6 +94,7 @@ const handleAuthenticated = async (request: Request, url: URL, repositories: Rep
 	}
 	if (!(url.pathname === "/api/me/two-factor" || url.pathname.startsWith("/api/me/two-factor/") || (url.pathname === "/api/me" && request.method === "GET")))
 		await twoFactor.requireSetupCompleted(current, current.tenant);
+	if (url.pathname === "/api/sign-up-settings") return handleSignUpSettings(request, current, environment, clock);
 	if (url.pathname === "/api/users" && request.method === "GET") {
 		const items = current.tenant
 			? await new UserUseCase(repositories, clock).list(current, current.tenant)
@@ -126,6 +129,7 @@ export const handleApiRequest = async (request: Request, environment: ApiEnviron
 		return (
 			(await handlePasswordReset(request, url, environment, ctx)) ??
 			(await handlePublic(request, url, repositories, workerClock, environment)) ??
+			(await handleSignUpPublic(request, url, environment, workerClock)) ??
 			(await handleAuthenticated(request, url, repositories, workerClock, environment))
 		);
 	} catch (error) {
