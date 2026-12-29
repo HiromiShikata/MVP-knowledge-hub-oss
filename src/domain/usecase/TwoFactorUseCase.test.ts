@@ -36,10 +36,26 @@ const current: CurrentUser = {
 	actor: { userId: user.id, tenantId: tenant.id, isSuperAdmin: false, viewableOrganizationIds: [], roles: [{ id: "member", isOwner: false, permissions: [] }] },
 };
 const owner: CurrentUser = { ...current, actor: { ...current.actor, roles: [{ id: "owner", isOwner: true, permissions: [] }] } };
-const secret = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+const base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const toBase32 = (text: string) => {
+	let buffer = 0;
+	let bits = 0;
+	let output = "";
+	for (const byte of new TextEncoder().encode(text)) {
+		buffer = ((buffer << 8) | byte) & 0xffff;
+		bits += 8;
+		while (bits >= 5) {
+			output += base32Alphabet[(buffer >>> (bits - 5)) & 31];
+			bits -= 5;
+		}
+	}
+	if (bits > 0) output += base32Alphabet[(buffer << (5 - bits)) & 31];
+	return output;
+};
+const secret = toBase32("12345678901234567890");
 
 type StoredChallenge = { id: string; userId: string; tokenHash: string; expiresAt: string; createdAt: string };
-type StoredAuditLog = { action: string; targetId: string; targetLabel: string };
+type StoredAuditLog = { tenantId: string | null; action: string; targetId: string; targetLabel: string };
 
 const pause = (milliseconds: number) => (milliseconds === 0 ? Promise.resolve() : new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
 
@@ -306,6 +322,21 @@ describe("TwoFactorUseCase", () => {
 		await useCase.confirmEnrollment(current, { code: await totpCode(secret, timeStepAt(now)) });
 		expect(state.auditLogs.map((log) => log.action)).toContain("two_factor.enabled");
 		expect(JSON.stringify(state.auditLogs)).not.toContain(secret);
+	});
+
+	it("writes an enable audit entry without a tenant for a tenantless user", async () => {
+		const { repositories, state } = createRepositories({ ...enabledFactor(null), enabledAt: null, pendingSecretCiphertext: `encrypted:${secret}` });
+		const useCase = new TwoFactorUseCase(repositories, cipher, clock);
+		await useCase.confirmEnrollment({ ...current, tenant: null }, { code: await totpCode(secret, timeStepAt(now)) });
+		expect(state.auditLogs).toEqual([expect.objectContaining({ tenantId: null, action: "two_factor.enabled", targetId: user.id })]);
+	});
+
+	it("writes a disable audit entry without a tenant for a tenantless user", async () => {
+		const passwordHash = await hashPassword("correct password");
+		const { repositories, state } = createRepositories(enabledFactor(null));
+		const useCase = new TwoFactorUseCase(repositories, cipher, clock);
+		await useCase.disable({ ...current, tenant: null, user: { ...user, passwordHash } }, { password: "correct password" });
+		expect(state.auditLogs).toEqual([expect.objectContaining({ tenantId: null, action: "two_factor.disabled", targetId: user.id })]);
 	});
 
 	it("refuses a reset from an owner of another tenant", async () => {

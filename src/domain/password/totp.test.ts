@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { matchTotp, timeStepAt, totpAllowedStepDrift, totpCode, totpDigits, totpStepSeconds } from "./totp";
 
-const secret = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+const base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const toBase32 = (text: string) => {
+	let buffer = 0;
+	let bits = 0;
+	let output = "";
+	for (const byte of new TextEncoder().encode(text)) {
+		buffer = ((buffer << 8) | byte) & 0xffff;
+		bits += 8;
+		while (bits >= 5) {
+			output += base32Alphabet[(buffer >>> (bits - 5)) & 31];
+			bits -= 5;
+		}
+	}
+	if (bits > 0) output += base32Alphabet[(buffer << (5 - bits)) & 31];
+	return output;
+};
+const secret = toBase32("12345678901234567890");
 
 describe("TOTP contract", () => {
 	it("exports the RFC 6238 parameters", () => {
