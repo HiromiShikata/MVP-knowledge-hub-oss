@@ -31,7 +31,6 @@ export type ApiEnvironment = BillingEnvironment & {
 	PASSWORD_RESET_ENABLED?: string;
 	SECRET_ENCRYPTION_KEY?: string;
 	CONTRACT_END_ENABLED?: string;
-	PUBLIC_BASE_URL?: string;
 };
 
 const requireSameOrigin = (request: Request, url: URL) => {

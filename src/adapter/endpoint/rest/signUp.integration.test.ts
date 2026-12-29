@@ -28,7 +28,7 @@ const run = async (request: Request, recording: ReturnType<typeof createRecordin
 			DB: env.DB,
 			EMAIL: recording.binding,
 			MAIL_SENDER_ADDRESS: "sender@example.com",
-			PUBLIC_BASE_URL: "https://app.example.com",
+			PUBLIC_APP_URL: "https://app.example.com",
 		},
 		ctx,
 	);

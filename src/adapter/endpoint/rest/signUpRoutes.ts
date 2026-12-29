@@ -6,11 +6,11 @@ import { CloudflareMailSender } from "../../mail/CloudflareMailSender";
 import { createD1SignUpRepositories } from "../../repository/createD1SignUpRepositories";
 import { json, readInput } from "./http";
 
-export type SignUpEnvironment = { DB: D1Database; EMAIL?: SendEmail; MAIL_SENDER_ADDRESS?: string; PUBLIC_BASE_URL?: string };
+export type SignUpEnvironment = { DB: D1Database; EMAIL?: SendEmail; MAIL_SENDER_ADDRESS?: string; PUBLIC_APP_URL?: string };
 
 const mailSettingsOf = (environment: SignUpEnvironment): SignUpMailSettings | null => {
 	const sender = environment.MAIL_SENDER_ADDRESS?.trim();
-	const publicBaseUrl = environment.PUBLIC_BASE_URL?.trim();
+	const publicBaseUrl = environment.PUBLIC_APP_URL?.trim();
 	return environment.EMAIL && sender && publicBaseUrl ? { mailSender: new CloudflareMailSender(environment.EMAIL), sender, publicBaseUrl } : null;
 };
 
