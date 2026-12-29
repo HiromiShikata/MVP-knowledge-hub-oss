@@ -31,7 +31,14 @@ export type DomainErrorCode =
 	| "subscription_not_found"
 	| "checkout_in_progress"
 	| "billing_not_configured"
-	| "invalid_webhook_signature";
+	| "invalid_webhook_signature"
+	| "invalid_second_factor_code"
+	| "second_factor_challenge_invalid"
+	| "second_factor_locked"
+	| "two_factor_already_enabled"
+	| "two_factor_not_enabled"
+	| "two_factor_enrollment_missing"
+	| "two_factor_setup_required";
 
 export type DomainErrorValue = string | number | boolean | null;
 

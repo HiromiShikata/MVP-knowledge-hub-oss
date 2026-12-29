@@ -34,6 +34,13 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	checkout_in_progress: 409,
 	billing_not_configured: 503,
 	invalid_webhook_signature: 400,
+	invalid_second_factor_code: 401,
+	second_factor_challenge_invalid: 401,
+	second_factor_locked: 429,
+	two_factor_already_enabled: 409,
+	two_factor_not_enabled: 409,
+	two_factor_enrollment_missing: 409,
+	two_factor_setup_required: 403,
 };
 
 const maximumBodyBytes = 1_000_000;

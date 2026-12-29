@@ -5,10 +5,12 @@ import { expandOrganizationIds } from "../policy/organizationPolicy";
 import { actorPermissions } from "../policy/permissionPolicy";
 import type { Clock } from "./adapter-interface/Clock";
 import type { Repositories } from "./adapter-interface/Repositories";
+import { unavailableSecretCipher } from "./adapter-interface/SecretCipher";
 import type { CurrentUser } from "./CurrentUser";
 import { DomainError } from "./DomainError";
 import type { Input } from "./input";
 import type { MeResponse } from "./output";
+import { TwoFactorUseCase } from "./TwoFactorUseCase";
 
 export const sessionLifetimeSeconds = 12 * 60 * 60;
 
@@ -18,14 +20,27 @@ export class SessionUseCase {
 		private readonly clock: Clock,
 	) {}
 
-	async create(input: Input): Promise<{ token: string; current: CurrentUser }> {
+	async create(
+		input: Input,
+	): Promise<
+		{ kind: "session"; token: string; current: CurrentUser } | { kind: "second_factor_required"; challengeToken: string; challengeExpiresAt: string }
+	> {
 		const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
 		const password = typeof input.password === "string" ? input.password : "";
 		const user = await this.repositories.users.findByEmail(email);
 		if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) throw new DomainError("invalid_credentials");
 		const current = await this.currentUserOf(user.id);
 		if (!current) throw new DomainError("invalid_credentials");
-		return { token: await this.open(user), current };
+		const twoFactors = this.repositories.twoFactors;
+		if (!twoFactors) throw new Error("two-factor repositories are not configured");
+		const factor = await twoFactors.find(user.id);
+		if (factor?.enabledAt) {
+			return {
+				kind: "second_factor_required",
+				...(await new TwoFactorUseCase(this.repositories, unavailableSecretCipher, this.clock).createSecondFactorChallenge(user)),
+			};
+		}
+		return { kind: "session", token: await this.open(user), current };
 	}
 
 	async open(user: User) {

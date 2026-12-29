@@ -13,6 +13,7 @@ export default defineConfig(async () => ({
 					TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations")),
 					STRIPE_WEBHOOK_SECRET: "whsec_integration_test",
 					PAID_ACCESS_GATE: process.env.PAID_ACCESS_GATE ?? "enabled",
+					SECRET_ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
 				},
 			},
 		}),
