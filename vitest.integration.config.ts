@@ -9,7 +9,11 @@ export default defineConfig(async () => ({
 			remoteBindings: false,
 			miniflare: {
 				compatibilityDate: "2026-08-22",
-				bindings: { TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations")) },
+				bindings: {
+					TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations")),
+					STRIPE_WEBHOOK_SECRET: "whsec_integration_test",
+					PAID_ACCESS_GATE: process.env.PAID_ACCESS_GATE ?? "enabled",
+				},
 			},
 		}),
 	],

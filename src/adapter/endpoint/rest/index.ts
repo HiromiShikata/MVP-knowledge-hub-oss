@@ -1,6 +1,8 @@
+import { isPaidAccessGateEnabled } from "../../../domain/policy/billingPolicy";
 import { AccountInvitationUseCase } from "../../../domain/usecase/AccountInvitationUseCase";
 import type { Clock } from "../../../domain/usecase/adapter-interface/Clock";
 import type { Repositories } from "../../../domain/usecase/adapter-interface/Repositories";
+import { requirePaidAccess } from "../../../domain/usecase/BillingUseCase";
 import { DomainError } from "../../../domain/usecase/DomainError";
 import { SessionUseCase, toMeResponse } from "../../../domain/usecase/SessionUseCase";
 import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
@@ -8,17 +10,21 @@ import { UserUseCase } from "../../../domain/usecase/UserUseCase";
 import { workerClock } from "../../clock/WorkerClock";
 import { reportUnexpectedError } from "../../mail/reportUnexpectedError";
 import { createD1Repositories } from "../../repository/createD1Repositories";
+import { D1BillingRepository } from "../../repository/D1BillingRepository";
+import { type BillingEnvironment, handleBilling } from "./billingEndpoint";
 import { errorResponse, json, noContent, pageParameters, readInput, sessionCookie, sessionToken } from "./http";
+import { handleStripeWebhook } from "./stripeWebhook";
 import { tenantRoutes } from "./tenantRoutes";
 
-export type ApiEnvironment = { DB: D1Database; GIT_COMMIT?: string; EMAIL?: SendEmail; MAIL_SENDER_ADDRESS?: string; OPERATOR_EMAIL_ADDRESS?: string; AI?: Ai };
+export type ApiEnvironment = BillingEnvironment & { GIT_COMMIT?: string; EMAIL?: SendEmail; MAIL_SENDER_ADDRESS?: string; OPERATOR_EMAIL_ADDRESS?: string; AI?: Ai; PAID_ACCESS_GATE?: string };
 
 const requireSameOrigin = (request: Request, url: URL) => {
 	const origin = request.headers.get("origin");
 	if (request.method !== "GET" && origin && origin !== url.origin) throw new DomainError("forbidden");
 };
 
-const handlePublic = async (request: Request, url: URL, repositories: Repositories, clock: Clock) => {
+const handlePublic = async (request: Request, url: URL, repositories: Repositories, clock: Clock, environment: ApiEnvironment) => {
+	if (url.pathname === "/api/stripe/webhook" && request.method === "POST") return handleStripeWebhook(request, environment, clock);
 	if (url.pathname === "/api/sessions" && request.method === "POST") {
 		const { token, current } = await new SessionUseCase(repositories, clock).create(await readInput(request));
 		return json({ user: toMeResponse(current) }, 201, { "set-cookie": sessionCookie(request, token) });
@@ -39,6 +45,10 @@ const handleAuthenticated = async (request: Request, url: URL, repositories: Rep
 	const token = sessionToken(request);
 	const current = token ? await sessions.resolve(token) : null;
 	if (!token || !current) throw new DomainError("unauthenticated");
+	if (isPaidAccessGateEnabled(environment.PAID_ACCESS_GATE))
+		await requirePaidAccess(new D1BillingRepository(environment.DB), current, request.method, url.pathname);
+	const billingResponse = await handleBilling({ request, url, environment, repositories, clock, current });
+	if (billingResponse) return billingResponse;
 	if (url.pathname === "/api/sessions/current" && request.method === "DELETE") {
 		await sessions.delete(token);
 		return noContent({ "set-cookie": sessionCookie(request, "") });
@@ -75,7 +85,10 @@ export const handleApiRequest = async (request: Request, environment: ApiEnviron
 		requireSameOrigin(request, url);
 		if (url.pathname === "/api/health") return json({ commit: environment.GIT_COMMIT ?? "local" });
 		const repositories = createD1Repositories(environment.DB);
-		return (await handlePublic(request, url, repositories, workerClock)) ?? (await handleAuthenticated(request, url, repositories, workerClock, environment));
+		return (
+			(await handlePublic(request, url, repositories, workerClock, environment)) ??
+			(await handleAuthenticated(request, url, repositories, workerClock, environment))
+		);
 	} catch (error) {
 		if (!(error instanceof DomainError)) ctx.waitUntil(reportUnexpectedError(environment, `api ${request.method}`, error));
 		return errorResponse(error);

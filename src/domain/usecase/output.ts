@@ -60,7 +60,15 @@ export type AuditAction =
 	| "organization.deleted"
 	| "organization.imported"
 	| "knowledgeSource.created"
-	| "knowledgeSource.refreshed";
+	| "knowledgeSource.refreshed"
+	| "billing.checkout_started"
+	| "billing.portal_opened"
+	| "billing.subscription_started"
+	| "billing.subscription_suspended"
+	| "billing.subscription_resumed"
+	| "billing.subscription_schedule_changed"
+	| "billing.subscription_ended"
+	| "billing.duplicate_subscription_cancelled";
 export type AuditLogResponse = { id: string; createdAt: string; actorName: string; action: AuditAction; targetType: string; targetLabel: string };
 export type SummaryResponse = { activeUserCount: number; invitedUserCount: number; roleCount: number };
 export type ImportRowError = { line: number; code: string };
