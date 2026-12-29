@@ -29,8 +29,6 @@ export class D1PasswordResetRepository implements PasswordResetRepository {
 			: null;
 	}
 
-	// The insert counts the user's resets and writes its row in one statement, so concurrent requests cannot exceed the limit.
-	// The second statement supersedes earlier unused resets only when that insert wrote the new row.
 	async issueWithinLimit(reset: PasswordReset, supersededAt: string, sinceIso: string, maximum: number) {
 		const [inserted] = await this.database.batch([
 			this.database
@@ -45,8 +43,6 @@ export class D1PasswordResetRepository implements PasswordResetRepository {
 		return inserted.meta.changes === 1;
 	}
 
-	// The first statement claims the reset. Every later statement runs only when that claim marked this reset as used at usedAt,
-	// so a failed or already-used claim writes nothing. A failing statement rolls back the whole batch.
 	async complete(completion: PasswordResetCompletion) {
 		const { resetId, userId, passwordHash, usedAt, auditLog } = completion;
 		const claimed = "EXISTS (SELECT 1 FROM password_resets WHERE id=? AND used_at=?)";
