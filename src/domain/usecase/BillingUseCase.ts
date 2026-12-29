@@ -82,7 +82,6 @@ export class BillingUseCase {
 		const appUrl = this.requireAppUrl();
 		const gateway = this.gateway();
 		const now = this.clock.now();
-		// One open session per tenant and plan: a repeated press returns the stored session until it expires.
 		const stored = await this.billing.findCheckoutSession(tenant.id, plan.id);
 		if (stored && stored.expiresAt > now.toISOString()) {
 			if (stored.url !== null) return { url: stored.url };
@@ -160,7 +159,6 @@ export class BillingUseCase {
 		try {
 			await this.billing.applyWebhookEvent(processed, change, change ? this.webhookAuditFor(change, receivedAt) : null);
 		} catch (error) {
-			// A concurrent completion took the live slot first: cancel this subscription and settle the event as processed.
 			if (!(error instanceof LiveSubscriptionConflictError) || event.kind !== "checkout_completed") throw error;
 			await this.gateway().cancelSubscription(event.subscriptionId);
 			await this.billing.applyWebhookEvent(processed, null, null);

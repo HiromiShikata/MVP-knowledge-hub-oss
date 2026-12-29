@@ -81,7 +81,6 @@ export class D1BillingRepository implements BillingRepository {
 		];
 		if (change) {
 			statements.push(this.statementFor(change));
-			// Placed right after the change so changes() reports whether that change matched a subscription row.
 			if (audit) statements.push(this.auditStatement(audit, change.kind === "start" ? change.subscription.stripeSubscriptionId : change.subscriptionId));
 		}
 		try {
