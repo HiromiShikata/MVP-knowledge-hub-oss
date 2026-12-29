@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DomainError } from "../../domain/usecase/DomainError";
 import { CloudflareWebPageFetcher, maximumRedirects, maximumResponseBytes } from "./CloudflareWebPageFetcher";
 
@@ -199,5 +199,24 @@ describe("CloudflareWebPageFetcher", () => {
 			code: "knowledge_fetch_failed",
 			values: { reason: "network" },
 		});
+	});
+});
+
+describe("CloudflareWebPageFetcher default wiring", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("reaches the global fetch when constructed without a request function", async () => {
+		const calls: string[] = [];
+		vi.stubGlobal("fetch", function (this: unknown, input: string | URL | Request) {
+			if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+			calls.push(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+			return Promise.resolve(html("<html><head><title>既定</title></head><body><p>既定の経路で取得します。</p></body></html>"));
+		});
+		const page = await new CloudflareWebPageFetcher().fetch("https://example.com/kb/default");
+		expect(calls).toEqual(["https://example.com/kb/default"]);
+		expect(page.title).toBe("既定");
+		expect(page.body).toContain("既定の経路で取得します。");
 	});
 });

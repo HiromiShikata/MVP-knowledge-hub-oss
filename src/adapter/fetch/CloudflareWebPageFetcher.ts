@@ -85,7 +85,7 @@ const isHtml = (contentType: string) => /^text\/html\b/i.test(contentType);
 const isPlainText = (contentType: string) => /^text\/plain\b/i.test(contentType);
 
 export class CloudflareWebPageFetcher implements WebPageFetcher {
-	constructor(private readonly request: typeof fetch = fetch) {}
+	constructor(private readonly request: typeof fetch = (input, init) => fetch(input, init)) {}
 
 	async fetch(url: string): Promise<FetchedPage> {
 		let target = url;
