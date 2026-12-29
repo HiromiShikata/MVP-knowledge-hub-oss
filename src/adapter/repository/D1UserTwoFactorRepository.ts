@@ -41,7 +41,6 @@ export class D1UserTwoFactorRepository implements UserTwoFactorRepository {
 			.run();
 		return r.meta.changes === 1;
 	}
-	// One statement adds the failure, and locks and resets the count when it reaches the maximum; the row it returns is the stored result.
 	async incrementFailure(userId: string, maximumFailures: number, lockedUntil: string) {
 		const row = await this.database
 			.prepare(

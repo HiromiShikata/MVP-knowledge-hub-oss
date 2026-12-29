@@ -28,7 +28,6 @@ export type TwoFactorStore = {
 	twoFactorPolicies: TenantTwoFactorPolicyRepository;
 };
 
-// Fails closed: a missing two-factor repository stops the request instead of skipping the second factor.
 export const twoFactorStoreOf = (repositories: Repositories): TwoFactorStore => {
 	const { twoFactors, backupCodes, secondFactorChallenges, twoFactorPolicies } = repositories;
 	if (!twoFactors || !backupCodes || !secondFactorChallenges || !twoFactorPolicies) throw new Error("two-factor repositories are not configured");
@@ -123,7 +122,6 @@ export class TwoFactorUseCase {
 		});
 		return { challengeToken: token, challengeExpiresAt: new Date(now.getTime() + secondFactorChallengeLifetimeSeconds * 1000).toISOString() };
 	}
-	// Increments in the repository in one statement, so simultaneous wrong codes each count once and the fifth one locks.
 	private async recordFailure(userId: string) {
 		const lockedUntil = new Date(this.clock.now().getTime() + secondFactorLockSeconds * 1000).toISOString();
 		await this.store.twoFactors.incrementFailure(userId, maximumSecondFactorFailures, lockedUntil);

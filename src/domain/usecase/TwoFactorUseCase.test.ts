@@ -41,7 +41,6 @@ const secret = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
 type StoredChallenge = { id: string; userId: string; tokenHash: string; expiresAt: string; createdAt: string };
 type StoredAuditLog = { action: string; targetId: string; targetLabel: string };
 
-// Stateful fake that behaves like the D1 adapters: reads return copies and each write stores the full record.
 const pause = (milliseconds: number) => (milliseconds === 0 ? Promise.resolve() : new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
 
 const createRepositories = (twoFactor: UserTwoFactor | null = null, required = false, readLatencyMilliseconds = 0) => {
