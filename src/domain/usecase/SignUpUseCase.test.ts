@@ -198,6 +198,21 @@ describe("SignUpUseCase.request confirmation mail", () => {
 		expect(fixture.mails[0]?.to).toBe(applicantEmail);
 		expect(fixture.mails[0]?.from).toBe("sender@example.com");
 	});
+
+	it("removes the pending request and rethrows when the confirmation cannot be sent", async () => {
+		const fixture = createFixture({ isOpen: true });
+		await expect(useCaseFor(fixture, true).request(validInput, null)).rejects.toThrow("E_DELIVERY_FAILED");
+		expect(fixture.requests).toHaveLength(0);
+		expect(fixture.mails).toHaveLength(0);
+	});
+
+	it("fails with a configuration error and stores nothing when no mail settings are given", async () => {
+		const fixture = createFixture({ isOpen: true });
+		const useCase = new SignUpUseCase(fixture.repositories, fixture.clock, null);
+		await expect(useCase.request(validInput, null)).rejects.toThrow("sign-up mail is not configured");
+		expect(fixture.requests).toHaveLength(0);
+		expect(fixture.mails).toHaveLength(0);
+	});
 });
 
 describe("SignUpUseCase.confirm expiry", () => {
