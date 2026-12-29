@@ -4,7 +4,7 @@ import type { Subscription } from "../entity/Subscription";
 export const hasPaidAccess = (subscription: Subscription | null) => subscription?.status === "active";
 
 /** Enforced unless the value is exactly "disabled", so a missing value never lets an unpaid tenant through. */
-export const isPaidAccessGateEnabled = (value: string | undefined) => value !== "disabled";
+export const isPaidAccessGateEnabled = (value: string | null) => value !== "disabled";
 
 const paymentExemptRoutes: { method: string; pattern: RegExp }[] = [
 	{ method: "GET", pattern: /^\/api\/me$/ },

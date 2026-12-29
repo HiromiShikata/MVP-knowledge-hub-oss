@@ -45,7 +45,7 @@ const handleAuthenticated = async (request: Request, url: URL, repositories: Rep
 	const token = sessionToken(request);
 	const current = token ? await sessions.resolve(token) : null;
 	if (!token || !current) throw new DomainError("unauthenticated");
-	if (isPaidAccessGateEnabled(environment.PAID_ACCESS_GATE))
+	if (isPaidAccessGateEnabled(environment.PAID_ACCESS_GATE ?? null))
 		await requirePaidAccess(new D1BillingRepository(environment.DB), current, request.method, url.pathname);
 	const billingResponse = await handleBilling({ request, url, environment, repositories, clock, current });
 	if (billingResponse) return billingResponse;

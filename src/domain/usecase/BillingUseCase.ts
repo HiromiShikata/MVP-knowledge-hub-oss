@@ -84,8 +84,7 @@ export class BillingUseCase {
 		const now = this.clock.now();
 		const stored = await this.billing.findCheckoutSession(tenant.id, plan.id);
 		if (stored && stored.expiresAt > now.toISOString()) {
-			if (stored.url !== null) return { url: stored.url };
-			throw new DomainError("checkout_in_progress");
+			return this.reuseCheckoutSession(stored, plan.id, plan.stripePriceId, appUrl, gateway, now);
 		}
 		const attemptId = crypto.randomUUID();
 		const reserved = await this.billing.reserveCheckoutSession({
@@ -95,22 +94,19 @@ export class BillingUseCase {
 			now: now.toISOString(),
 			reservedUntil: isoAfter(now, checkoutAttemptLifetimeMs),
 		});
-		if (!reserved) throw new DomainError("checkout_in_progress");
-		const session = await gateway.createCheckoutSession({
-			tenantId: tenant.id,
-			planId: plan.id,
-			stripePriceId: plan.stripePriceId,
-			successUrl: `${appUrl}/billing/success`,
-			cancelUrl: `${appUrl}/billing/cancel`,
-			idempotencyKey: attemptId,
-		});
-		await this.billing.completeCheckoutSession({
-			tenantId: tenant.id,
-			planId: plan.id,
-			attemptId,
-			url: session.url,
-			expiresAt: isoAfter(now, checkoutSessionLifetimeMs),
-		});
+		if (!reserved) {
+			const raced = await this.billing.findCheckoutSession(tenant.id, plan.id);
+			if (raced && raced.expiresAt > now.toISOString()) return this.reuseCheckoutSession(raced, plan.id, plan.stripePriceId, appUrl, gateway, now);
+			throw new DomainError("checkout_in_progress");
+		}
+		const session = await this.reuseCheckoutSession(
+			{ tenantId: tenant.id, planId: plan.id, attemptId, url: null, expiresAt: isoAfter(now, checkoutAttemptLifetimeMs) },
+			plan.id,
+			plan.stripePriceId,
+			appUrl,
+			gateway,
+			now,
+		);
 		await recordAuditLog(
 			this.auditLogs,
 			{
@@ -123,6 +119,33 @@ export class BillingUseCase {
 			},
 			this.clock,
 		);
+		return session;
+	}
+
+	private async reuseCheckoutSession(
+		stored: { tenantId: string; planId: string; attemptId: string; url: string | null; expiresAt: string },
+		planId: string,
+		stripePriceId: string,
+		appUrl: string,
+		gateway: PaymentGateway,
+		now: Date,
+	): Promise<{ url: string }> {
+		if (stored.url !== null) return { url: stored.url };
+		const session = await gateway.createCheckoutSession({
+			tenantId: stored.tenantId,
+			planId,
+			stripePriceId,
+			successUrl: `${appUrl}/billing/success`,
+			cancelUrl: `${appUrl}/billing/cancel`,
+			idempotencyKey: stored.attemptId,
+		});
+		await this.billing.completeCheckoutSession({
+			tenantId: stored.tenantId,
+			planId,
+			attemptId: stored.attemptId,
+			url: session.url,
+			expiresAt: isoAfter(now, checkoutSessionLifetimeMs),
+		});
 		return session;
 	}
 
