@@ -116,4 +116,31 @@ describe("REST API response contracts", () => {
 		await validate("GET /api/me", await SELF.fetch(jsonRequest("/api/me")), 401);
 		await validate("GET /api/invitations/{token}", await SELF.fetch(jsonRequest("/api/invitations/missing-token")), 404);
 	});
+
+	it("validates the knowledge REST responses", async () => {
+		const validate = async (endpointName: string, response: Response, expectedStatus: number) => {
+			expect(response.status).toBe(expectedStatus);
+			const result = validateApiResponse(endpointName, await responseJson<unknown>(response));
+			expect(result).toEqual({ ok: true, errors: [] });
+		};
+		const owner = await login("owner@example.com", "ExampleOnlyPassword!2026");
+		const cookie = owner.cookie as string;
+		const prefix = "/api/tenants/tenant-example";
+		await validate(
+			"GET /api/tenants/{tenantId}/knowledge-sources",
+			await SELF.fetch(jsonRequest(`${prefix}/knowledge-sources`, "GET", undefined, cookie)),
+			200,
+		);
+		await validate(
+			"GET /api/tenants/{tenantId}/knowledge-questions",
+			await SELF.fetch(jsonRequest(`${prefix}/knowledge-questions`, "GET", undefined, cookie)),
+			200,
+		);
+		const unknown = `zqxv${crypto.randomUUID().replaceAll("-", "")}`;
+		await validate(
+			"POST /api/tenants/{tenantId}/knowledge-questions",
+			await SELF.fetch(jsonRequest(`${prefix}/knowledge-questions`, "POST", { question: unknown }, cookie)),
+			201,
+		);
+	});
 });

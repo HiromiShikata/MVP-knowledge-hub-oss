@@ -18,7 +18,11 @@ export type DomainErrorCode =
 	| "last_owner"
 	| "owner_role_fixed"
 	| "organization_cycle"
-	| "has_children";
+	| "has_children"
+	| "knowledge_url_rejected"
+	| "knowledge_fetch_failed"
+	| "source_taken"
+	| "answer_unavailable";
 
 export type DomainErrorValue = string | number | boolean | null;
 

@@ -11,7 +11,7 @@ import { createD1Repositories } from "../../repository/createD1Repositories";
 import { errorResponse, json, noContent, pageParameters, readInput, sessionCookie, sessionToken } from "./http";
 import { tenantRoutes } from "./tenantRoutes";
 
-export type ApiEnvironment = { DB: D1Database; GIT_COMMIT?: string; EMAIL?: SendEmail; MAIL_SENDER_ADDRESS?: string; OPERATOR_EMAIL_ADDRESS?: string };
+export type ApiEnvironment = { DB: D1Database; GIT_COMMIT?: string; EMAIL?: SendEmail; MAIL_SENDER_ADDRESS?: string; OPERATOR_EMAIL_ADDRESS?: string; AI?: Ai };
 
 const requireSameOrigin = (request: Request, url: URL) => {
 	const origin = request.headers.get("origin");
@@ -34,7 +34,7 @@ const handlePublic = async (request: Request, url: URL, repositories: Repositori
 	return null;
 };
 
-const handleAuthenticated = async (request: Request, url: URL, repositories: Repositories, clock: Clock) => {
+const handleAuthenticated = async (request: Request, url: URL, repositories: Repositories, clock: Clock, environment: ApiEnvironment) => {
 	const sessions = new SessionUseCase(repositories, clock);
 	const token = sessionToken(request);
 	const current = token ? await sessions.resolve(token) : null;
@@ -64,7 +64,7 @@ const handleAuthenticated = async (request: Request, url: URL, repositories: Rep
 	const rest = scoped[2] ?? "";
 	for (const [method, pattern, handle] of tenantRoutes) {
 		const match = method === request.method ? rest.match(pattern) : null;
-		if (match) return handle({ repositories, clock, current, tenant, url, input: await readInput(request), resourceId: match[1] ?? "" });
+		if (match) return handle({ repositories, clock, current, tenant, url, input: await readInput(request), resourceId: match[1] ?? "", environment });
 	}
 	throw new DomainError("not_found");
 };
@@ -75,7 +75,7 @@ export const handleApiRequest = async (request: Request, environment: ApiEnviron
 		requireSameOrigin(request, url);
 		if (url.pathname === "/api/health") return json({ commit: environment.GIT_COMMIT ?? "local" });
 		const repositories = createD1Repositories(environment.DB);
-		return (await handlePublic(request, url, repositories, workerClock)) ?? (await handleAuthenticated(request, url, repositories, workerClock));
+		return (await handlePublic(request, url, repositories, workerClock)) ?? (await handleAuthenticated(request, url, repositories, workerClock, environment));
 	} catch (error) {
 		if (!(error instanceof DomainError)) ctx.waitUntil(reportUnexpectedError(environment, `api ${request.method}`, error));
 		return errorResponse(error);

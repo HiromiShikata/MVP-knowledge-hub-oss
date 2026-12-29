@@ -1,5 +1,6 @@
 import type { AccountInvitationRepository } from "./AccountInvitationRepository";
 import type { AuditLogRepository } from "./AuditLogRepository";
+import type { KnowledgeRepository } from "./KnowledgeRepository";
 import type { OrganizationRepository } from "./OrganizationRepository";
 import type { RoleRepository } from "./RoleRepository";
 import type { SessionRepository } from "./SessionRepository";
@@ -14,4 +15,5 @@ export type Repositories = {
 	sessions: SessionRepository;
 	invitations: AccountInvitationRepository;
 	auditLogs: AuditLogRepository;
+	knowledge: KnowledgeRepository;
 };

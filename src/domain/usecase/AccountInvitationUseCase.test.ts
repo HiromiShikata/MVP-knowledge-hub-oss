@@ -5,6 +5,7 @@ import type { Tenant } from "../entity/Tenant";
 import { hashSecretToken } from "../password/secretToken";
 import { AccountInvitationUseCase, prepareInvitation } from "./AccountInvitationUseCase";
 import type { Clock } from "./adapter-interface/Clock";
+import type { KnowledgeRepository } from "./adapter-interface/KnowledgeRepository";
 import type { Repositories } from "./adapter-interface/Repositories";
 import type { RoleWithPermissions } from "./adapter-interface/RoleRepository";
 import type { UserWithAssignments } from "./adapter-interface/UserRepository";
@@ -100,6 +101,7 @@ const createRepositories = async (
 			markAllUsedByUser: async () => {},
 		},
 		auditLogs: { insert: async (log) => void auditLogs.push(log), listByTenant: async () => ({ items: [], total: 0 }) },
+		knowledge: {} as KnowledgeRepository,
 	};
 	return { repositories, state };
 };

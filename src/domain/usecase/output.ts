@@ -58,7 +58,9 @@ export type AuditAction =
 	| "organization.created"
 	| "organization.updated"
 	| "organization.deleted"
-	| "organization.imported";
+	| "organization.imported"
+	| "knowledgeSource.created"
+	| "knowledgeSource.refreshed";
 export type AuditLogResponse = { id: string; createdAt: string; actorName: string; action: AuditAction; targetType: string; targetLabel: string };
 export type SummaryResponse = { activeUserCount: number; invitedUserCount: number; roleCount: number };
 export type ImportRowError = { line: number; code: string };
