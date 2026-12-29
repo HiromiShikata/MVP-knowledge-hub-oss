@@ -13,8 +13,6 @@ wrangler d1 migrations apply mvp-knowledge-hub --local
 wrangler dev
 ```
 
-To create a super administrator on the local database, run `npm run create:superadmin`.
-
 ## Tests
 
 ```sh
