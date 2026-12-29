@@ -6,11 +6,12 @@ import { SessionUseCase, toMeResponse } from "../../../domain/usecase/SessionUse
 import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
 import { UserUseCase } from "../../../domain/usecase/UserUseCase";
 import { workerClock } from "../../clock/WorkerClock";
+import { reportUnexpectedError } from "../../mail/reportUnexpectedError";
 import { createD1Repositories } from "../../repository/createD1Repositories";
 import { errorResponse, json, noContent, pageParameters, readInput, sessionCookie, sessionToken } from "./http";
 import { tenantRoutes } from "./tenantRoutes";
 
-export type ApiEnvironment = { DB: D1Database; GIT_COMMIT?: string };
+export type ApiEnvironment = { DB: D1Database; GIT_COMMIT?: string; EMAIL?: SendEmail; MAIL_SENDER_ADDRESS?: string; OPERATOR_EMAIL_ADDRESS?: string };
 
 const requireSameOrigin = (request: Request, url: URL) => {
 	const origin = request.headers.get("origin");
@@ -68,7 +69,7 @@ const handleAuthenticated = async (request: Request, url: URL, repositories: Rep
 	throw new DomainError("not_found");
 };
 
-export const handleApiRequest = async (request: Request, environment: ApiEnvironment) => {
+export const handleApiRequest = async (request: Request, environment: ApiEnvironment, ctx: ExecutionContext) => {
 	const url = new URL(request.url);
 	try {
 		requireSameOrigin(request, url);
@@ -76,6 +77,7 @@ export const handleApiRequest = async (request: Request, environment: ApiEnviron
 		const repositories = createD1Repositories(environment.DB);
 		return (await handlePublic(request, url, repositories, workerClock)) ?? (await handleAuthenticated(request, url, repositories, workerClock));
 	} catch (error) {
+		if (!(error instanceof DomainError)) ctx.waitUntil(reportUnexpectedError(environment, `api ${request.method}`, error));
 		return errorResponse(error);
 	}
 };

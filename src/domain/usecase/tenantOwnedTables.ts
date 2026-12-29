@@ -12,4 +12,4 @@ export const tenantOwnedTables = [
 	"audit_logs",
 ] as const;
 
-export const globalTables = ["permissions"] as const;
+export const globalTables = ["permissions", "error_notifications", "error_digests"] as const;
