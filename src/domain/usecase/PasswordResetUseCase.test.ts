@@ -62,13 +62,11 @@ const createHarness = (
 	const auditLogs: AuditLog[] = [];
 	const passwordResets: PasswordResetRepository = {
 		findByTokenHash: async (tokenHash) => resets.find((reset) => reset.tokenHash === tokenHash) ?? null,
-		countCreatedSince: async (userId, sinceIso) => {
-			await Promise.resolve();
-			return resets.filter((reset) => reset.userId === userId && reset.createdAt > sinceIso).length;
-		},
-		issue: async (reset, supersededAt) => {
+		issueWithinLimit: async (reset, supersededAt, sinceIso, maximum) => {
+			if (resets.filter((existing) => existing.userId === reset.userId && existing.createdAt > sinceIso).length >= maximum) return false;
 			for (const existing of resets) if (existing.userId === reset.userId && existing.usedAt === null) existing.usedAt = supersededAt;
 			resets.push(reset);
+			return true;
 		},
 		complete: async (completion) => {
 			const reset = resets.find((candidate) => candidate.id === completion.resetId);

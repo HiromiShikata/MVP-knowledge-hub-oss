@@ -77,6 +77,18 @@ describe("password reset at the REST boundary", () => {
 		expect(JSON.stringify(stored.results)).not.toContain(token);
 	});
 
+	it("mails at most three links when requests for one account arrive at the same time", async () => {
+		const account = await seedAccount();
+		const recording = createRecordingSendEmail();
+
+		const responses = await Promise.all(Array.from({ length: 5 }, () => callApi(recording, "/api/password-reset-requests", "POST", { email: account.email })));
+
+		expect(responses.map((response) => response.status)).toEqual([202, 202, 202, 202, 202]);
+		expect(recording.messages).toHaveLength(3);
+		const stored = await env.DB.prepare("SELECT COUNT(*) AS count FROM password_resets WHERE user_id=?").bind(account.id).first<{ count: number }>();
+		expect(stored?.count).toBe(3);
+	});
+
 	it("answers the same 202 for an unregistered address and sends nothing", async () => {
 		const recording = createRecordingSendEmail();
 

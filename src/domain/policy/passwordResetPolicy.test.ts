@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPasswordResetRequestAllowed, passwordResetExpiresAt, passwordResetState } from "./passwordResetPolicy";
+import { passwordResetExpiresAt, passwordResetState } from "./passwordResetPolicy";
 
 describe("passwordResetExpiresAt", () => {
 	it.each([
@@ -20,16 +20,5 @@ describe("passwordResetState", () => {
 		{ name: "used and expired", usedAt: "2026-12-29T00:10:00.000Z", now: "2026-12-29T02:00:00.000Z", expected: "used" },
 	])("is $expected $name", ({ usedAt, now, expected }) => {
 		expect(passwordResetState({ expiresAt, usedAt }, new Date(now))).toBe(expected);
-	});
-});
-
-describe("isPasswordResetRequestAllowed", () => {
-	it.each([
-		{ recentRequests: 0, allowed: true },
-		{ recentRequests: 2, allowed: true },
-		{ recentRequests: 3, allowed: false },
-		{ recentRequests: 9, allowed: false },
-	])("allows a request after $recentRequests recent requests: $allowed", ({ recentRequests, allowed }) => {
-		expect(isPasswordResetRequestAllowed(recentRequests)).toBe(allowed);
 	});
 });

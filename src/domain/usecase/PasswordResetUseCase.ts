@@ -2,7 +2,12 @@ import type { PasswordReset } from "../entity/PasswordReset";
 import { hashPassword } from "../password/passwordHash";
 import { createSecretToken, hashSecretToken } from "../password/secretToken";
 import { isAcceptablePassword } from "../policy/passwordPolicy";
-import { isPasswordResetRequestAllowed, passwordResetExpiresAt, passwordResetLifetimeMilliseconds, passwordResetState } from "../policy/passwordResetPolicy";
+import {
+	maximumPasswordResetRequestsPerHour,
+	passwordResetExpiresAt,
+	passwordResetLifetimeMilliseconds,
+	passwordResetState,
+} from "../policy/passwordResetPolicy";
 import type { AuditLogRepository } from "./adapter-interface/AuditLogRepository";
 import type { Clock } from "./adapter-interface/Clock";
 import type { MailSender } from "./adapter-interface/MailSender";
@@ -38,8 +43,6 @@ export class PasswordResetUseCase {
 		const now = this.clock.now();
 		const nowIso = now.toISOString();
 		const sinceIso = new Date(now.getTime() - passwordResetLifetimeMilliseconds).toISOString();
-		const recentRequestCount = await this.repositories.passwordResets.countCreatedSince(user.id, sinceIso);
-		if (!isPasswordResetRequestAllowed(recentRequestCount)) return;
 		const token = createSecretToken();
 		const reset: PasswordReset = {
 			id: crypto.randomUUID(),
@@ -50,7 +53,8 @@ export class PasswordResetUseCase {
 			usedAt: null,
 			createdAt: nowIso,
 		};
-		await this.repositories.passwordResets.issue(reset, nowIso);
+		const issued = await this.repositories.passwordResets.issueWithinLimit(reset, nowIso, sinceIso, maximumPasswordResetRequestsPerHour);
+		if (!issued) return;
 		const link = `${this.settings.appOrigin}/password-reset/${token}`;
 		await this.mailSender.send({
 			to: user.email,

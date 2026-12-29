@@ -29,21 +29,20 @@ export class D1PasswordResetRepository implements PasswordResetRepository {
 			: null;
 	}
 
-	async countCreatedSince(userId: string, sinceIso: string) {
-		const row = await this.database
-			.prepare("SELECT COUNT(*) AS count FROM password_resets WHERE user_id=? AND created_at>?")
-			.bind(userId, sinceIso)
-			.first<{ count: number }>();
-		return row?.count ?? 0;
-	}
-
-	async issue(reset: PasswordReset, supersededAt: string) {
-		await this.database.batch([
-			this.database.prepare("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL").bind(supersededAt, reset.userId),
+	// The insert counts the user's resets and writes its row in one statement, so concurrent requests cannot exceed the limit.
+	// The second statement supersedes earlier unused resets only when that insert wrote the new row.
+	async issueWithinLimit(reset: PasswordReset, supersededAt: string, sinceIso: string, maximum: number) {
+		const [inserted] = await this.database.batch([
 			this.database
-				.prepare("INSERT INTO password_resets (id,tenant_id,user_id,token_hash,expires_at,used_at,created_at) VALUES (?,?,?,?,?,?,?)")
-				.bind(reset.id, reset.tenantId, reset.userId, reset.tokenHash, reset.expiresAt, reset.usedAt, reset.createdAt),
+				.prepare(
+					"INSERT INTO password_resets (id,tenant_id,user_id,token_hash,expires_at,used_at,created_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM password_resets WHERE user_id=? AND created_at>?)<?",
+				)
+				.bind(reset.id, reset.tenantId, reset.userId, reset.tokenHash, reset.expiresAt, reset.usedAt, reset.createdAt, reset.userId, sinceIso, maximum),
+			this.database
+				.prepare("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL AND id<>? AND EXISTS (SELECT 1 FROM password_resets WHERE id=?)")
+				.bind(supersededAt, reset.userId, reset.id, reset.id),
 		]);
+		return inserted.meta.changes === 1;
 	}
 
 	// The first statement claims the reset. Every later statement runs only when that claim marked this reset as used at usedAt,
