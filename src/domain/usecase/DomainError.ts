@@ -22,7 +22,13 @@ export type DomainErrorCode =
 	| "knowledge_url_rejected"
 	| "knowledge_fetch_failed"
 	| "source_taken"
-	| "answer_unavailable";
+	| "answer_unavailable"
+	| "payment_required"
+	| "already_subscribed"
+	| "subscription_not_found"
+	| "checkout_in_progress"
+	| "billing_not_configured"
+	| "invalid_webhook_signature";
 
 export type DomainErrorValue = string | number | boolean | null;
 

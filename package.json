@@ -7,6 +7,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration:gate-disabled": "PAID_ACCESS_GATE=disabled vitest run --config vitest.integration.config.ts",
     "prepare": "git config core.hooksPath .githooks",
     "create:superadmin": "node --experimental-strip-types scripts/createSuperAdmin.ts",
     "migrate:local": "wrangler d1 migrations apply mvp-knowledge-hub --local"

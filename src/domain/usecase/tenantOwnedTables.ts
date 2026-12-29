@@ -20,6 +20,8 @@ export const tenantOwnedTables = [
 	"knowledge_document_search_content",
 	"knowledge_document_search_docsize",
 	"knowledge_document_search_config",
+	"subscriptions",
+	"checkout_sessions",
 ] as const;
 
-export const globalTables = ["permissions", "error_notifications", "error_digests"] as const;
+export const globalTables = ["permissions", "error_notifications", "error_digests", "plans", "stripe_events"] as const;

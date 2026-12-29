@@ -16,3 +16,9 @@ await env.DB.batch([
 	env.DB.prepare(insertUser).bind("owner-user", "tenant-example", "全体管理者", "owner@example.com", passwordHash, 0, createdAt, createdAt),
 	env.DB.prepare("INSERT OR IGNORE INTO user_roles (user_id,role_id) VALUES ('owner-user','owner-role')"),
 ]);
+await env.DB.batch([
+	env.DB.prepare("INSERT OR IGNORE INTO plans VALUES ('plan-test','Test plan',1,'month',10,'price_test_example')"),
+	env.DB.prepare(
+		"INSERT OR IGNORE INTO subscriptions VALUES ('sub_seed_example','tenant-example','plan-test','cus_seed_example','active',0,'2099-01-01T00:00:00.000Z',NULL,0,?,?)",
+	).bind(createdAt, createdAt),
+]);

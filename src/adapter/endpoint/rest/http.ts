@@ -25,6 +25,12 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	knowledge_fetch_failed: 502,
 	source_taken: 409,
 	answer_unavailable: 503,
+	payment_required: 402,
+	already_subscribed: 409,
+	subscription_not_found: 404,
+	checkout_in_progress: 409,
+	billing_not_configured: 503,
+	invalid_webhook_signature: 400,
 };
 
 const maximumBodyBytes = 1_000_000;
