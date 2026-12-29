@@ -1,0 +1,139 @@
+import type { Tenant } from "../../../domain/entity/Tenant";
+import type { Clock } from "../../../domain/usecase/adapter-interface/Clock";
+import type { Repositories } from "../../../domain/usecase/adapter-interface/Repositories";
+import type { CurrentUser } from "../../../domain/usecase/CurrentUser";
+import type { Input } from "../../../domain/usecase/input";
+import { OrganizationImportUseCase } from "../../../domain/usecase/OrganizationImportUseCase";
+import { OrganizationUseCase } from "../../../domain/usecase/OrganizationUseCase";
+import { RoleUseCase } from "../../../domain/usecase/RoleUseCase";
+import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
+import { UserImportUseCase } from "../../../domain/usecase/UserImportUseCase";
+import { UserUseCase } from "../../../domain/usecase/UserUseCase";
+import { json, noContent, pageParameters } from "./http";
+
+export type TenantRequest = {
+	repositories: Repositories;
+	clock: Clock;
+	current: CurrentUser;
+	tenant: Tenant;
+	url: URL;
+	input: Input;
+	resourceId: string;
+};
+
+type Route = [method: string, pattern: RegExp, handle: (request: TenantRequest) => Promise<Response>];
+
+const paged = <Item>(url: URL, items: Item[]) => {
+	const { limit, offset } = pageParameters(url);
+	return json({ items: items.slice(offset, offset + limit), total: items.length });
+};
+
+export const tenantRoutes: Route[] = [
+	["GET", /^$/, async ({ repositories, clock, current, tenant }) => json(await new TenantUseCase(repositories, clock).get(current, tenant))],
+	[
+		"PUT",
+		/^status$/,
+		async ({ repositories, clock, current, tenant, input }) => json(await new TenantUseCase(repositories, clock).updateStatus(current, tenant, input)),
+	],
+	[
+		"POST",
+		/^owner-invitations$/,
+		async ({ repositories, clock, current, tenant, input }) => json(await new UserUseCase(repositories, clock).createOwner(current, tenant, input), 201),
+	],
+	["GET", /^settings$/, async ({ repositories, clock, current, tenant }) => json(new TenantUseCase(repositories, clock).getSettings(current, tenant))],
+	[
+		"PUT",
+		/^settings$/,
+		async ({ repositories, clock, current, tenant, input }) => json(await new TenantUseCase(repositories, clock).updateSettings(current, tenant, input)),
+	],
+	[
+		"GET",
+		/^audit-logs$/,
+		async ({ repositories, clock, current, tenant, url }) => {
+			const { limit, offset } = pageParameters(url);
+			return json(await new TenantUseCase(repositories, clock).listAuditLogs(current, tenant, limit, offset));
+		},
+	],
+	["GET", /^summary$/, async ({ repositories, clock, tenant }) => json(await new TenantUseCase(repositories, clock).summary(tenant))],
+	["GET", /^users$/, async ({ repositories, clock, current, tenant, url }) => paged(url, await new UserUseCase(repositories, clock).list(current, tenant))],
+	[
+		"POST",
+		/^users$/,
+		async ({ repositories, clock, current, tenant, input }) => json(await new UserUseCase(repositories, clock).create(current, tenant, input), 201),
+	],
+	[
+		"POST",
+		/^user-imports$/,
+		async ({ repositories, clock, current, tenant, input }) => json(await new UserImportUseCase(repositories, clock).create(current, tenant, input)),
+	],
+	[
+		"POST",
+		/^users\/([^/]+)\/invitations$/,
+		async ({ repositories, clock, current, tenant, resourceId }) =>
+			json(await new UserUseCase(repositories, clock).reissueInvitation(current, tenant, resourceId), 201),
+	],
+	[
+		"PUT",
+		/^users\/([^/]+)\/status$/,
+		async ({ repositories, clock, current, tenant, resourceId, input }) =>
+			json(await new UserUseCase(repositories, clock).updateStatus(current, tenant, resourceId, input)),
+	],
+	[
+		"PUT",
+		/^users\/([^/]+)\/roles$/,
+		async ({ repositories, clock, current, tenant, resourceId, input }) =>
+			json(await new UserUseCase(repositories, clock).updateRoles(current, tenant, resourceId, input)),
+	],
+	[
+		"PUT",
+		/^users\/([^/]+)\/organizations$/,
+		async ({ repositories, clock, current, tenant, resourceId, input }) =>
+			json(await new UserUseCase(repositories, clock).updateOrganizations(current, tenant, resourceId, input)),
+	],
+	["GET", /^roles$/, async ({ repositories, clock, current, tenant, url }) => paged(url, await new RoleUseCase(repositories, clock).list(current, tenant))],
+	[
+		"GET",
+		/^roles\/([^/]+)$/,
+		async ({ repositories, clock, current, tenant, resourceId }) => json(await new RoleUseCase(repositories, clock).get(current, tenant, resourceId)),
+	],
+	[
+		"POST",
+		/^roles$/,
+		async ({ repositories, clock, current, tenant, input }) => json(await new RoleUseCase(repositories, clock).create(current, tenant, input), 201),
+	],
+	[
+		"PUT",
+		/^roles\/([^/]+)$/,
+		async ({ repositories, clock, current, tenant, resourceId, input }) =>
+			json(await new RoleUseCase(repositories, clock).update(current, tenant, resourceId, input)),
+	],
+	[
+		"GET",
+		/^organizations$/,
+		async ({ repositories, clock, current, tenant, url }) => paged(url, await new OrganizationUseCase(repositories, clock).list(current, tenant)),
+	],
+	[
+		"POST",
+		/^organizations$/,
+		async ({ repositories, clock, current, tenant, input }) => json(await new OrganizationUseCase(repositories, clock).create(current, tenant, input), 201),
+	],
+	[
+		"PUT",
+		/^organizations\/([^/]+)$/,
+		async ({ repositories, clock, current, tenant, resourceId, input }) =>
+			json(await new OrganizationUseCase(repositories, clock).update(current, tenant, resourceId, input)),
+	],
+	[
+		"DELETE",
+		/^organizations\/([^/]+)$/,
+		async ({ repositories, clock, current, tenant, resourceId }) => {
+			await new OrganizationUseCase(repositories, clock).delete(current, tenant, resourceId);
+			return noContent();
+		},
+	],
+	[
+		"POST",
+		/^organization-imports$/,
+		async ({ repositories, clock, current, tenant, input }) => json(await new OrganizationImportUseCase(repositories, clock).create(current, tenant, input)),
+	],
+];

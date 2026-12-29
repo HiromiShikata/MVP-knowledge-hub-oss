@@ -1,0 +1,33 @@
+import type { ImportRowError } from "./output";
+
+export type DomainErrorCode =
+	| "invalid_input"
+	| "invalid_csv"
+	| "invalid_credentials"
+	| "unauthenticated"
+	| "forbidden"
+	| "permission_not_held"
+	| "not_found"
+	| "invitation_not_found"
+	| "invitation_expired"
+	| "invitation_used"
+	| "email_taken"
+	| "slug_taken"
+	| "name_taken"
+	| "cannot_disable_self"
+	| "last_owner"
+	| "owner_role_fixed"
+	| "organization_cycle"
+	| "has_children";
+
+export type DomainErrorValue = string | number | boolean | null;
+
+export class DomainError extends Error {
+	constructor(
+		readonly code: DomainErrorCode,
+		readonly rows: ImportRowError[] = [],
+		readonly values: Readonly<Record<string, DomainErrorValue>> = {},
+	) {
+		super(code);
+	}
+}

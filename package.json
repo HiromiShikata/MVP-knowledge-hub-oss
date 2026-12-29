@@ -1,0 +1,23 @@
+{
+  "name": "mvp-knowledge-hub",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "biome check $(find src scripts -type f -name '*.ts' -print)",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "prepare": "git config core.hooksPath .githooks",
+    "create:superadmin": "node --experimental-strip-types scripts/createSuperAdmin.ts",
+    "migrate:local": "wrangler d1 migrations apply mvp-knowledge-hub --local"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

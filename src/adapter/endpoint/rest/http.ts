@@ -1,0 +1,71 @@
+import { DomainError, type DomainErrorCode } from "../../../domain/usecase/DomainError";
+import type { Input } from "../../../domain/usecase/input";
+import { sessionLifetimeSeconds } from "../../../domain/usecase/SessionUseCase";
+
+const statusByCode: Record<DomainErrorCode, number> = {
+	invalid_input: 400,
+	invalid_csv: 400,
+	invalid_credentials: 401,
+	unauthenticated: 401,
+	forbidden: 403,
+	permission_not_held: 403,
+	not_found: 404,
+	invitation_not_found: 404,
+	invitation_expired: 410,
+	invitation_used: 410,
+	email_taken: 409,
+	slug_taken: 409,
+	name_taken: 409,
+	cannot_disable_self: 409,
+	last_owner: 409,
+	owner_role_fixed: 409,
+	organization_cycle: 409,
+	has_children: 409,
+};
+
+const maximumBodyBytes = 1_000_000;
+
+export const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+	new Response(JSON.stringify(data), {
+		status,
+		headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers },
+	});
+
+export const noContent = (headers: Record<string, string> = {}) => new Response(null, { status: 204, headers });
+
+export const errorResponse = (error: unknown) => {
+	if (!(error instanceof DomainError)) {
+		console.error(error);
+		return json({ error: "internal_error" }, 500);
+	}
+	return json({ ...error.values, error: error.code, ...(error.rows.length > 0 ? { rows: error.rows } : {}) }, statusByCode[error.code]);
+};
+
+export const readInput = async (request: Request): Promise<Input> => {
+	const text = await request.text();
+	if (text.length > maximumBodyBytes) throw new DomainError("invalid_input");
+	if (text === "") return {};
+	try {
+		const value: unknown = JSON.parse(text);
+		if (typeof value === "object" && value !== null && !Array.isArray(value)) return value as Input;
+	} catch {
+		throw new DomainError("invalid_input");
+	}
+	throw new DomainError("invalid_input");
+};
+
+export const sessionToken = (request: Request) => request.headers.get("cookie")?.match(/(?:^|;\s*)session=([^;]+)/)?.[1] ?? null;
+
+export const sessionCookie = (request: Request, token: string) => {
+	const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+	return `session=${token}; Path=/; HttpOnly${secure}; SameSite=Lax; Max-Age=${token ? sessionLifetimeSeconds : 0}`;
+};
+
+export const pageParameters = (url: URL) => {
+	const read = (name: string, fallback: number, maximum: number) => {
+		const value = Number(url.searchParams.get(name) ?? fallback);
+		if (!Number.isInteger(value) || value < 0 || value > maximum) throw new DomainError("invalid_input");
+		return value;
+	};
+	return { limit: read("limit", 100, 500), offset: read("offset", 0, Number.MAX_SAFE_INTEGER) };
+};
