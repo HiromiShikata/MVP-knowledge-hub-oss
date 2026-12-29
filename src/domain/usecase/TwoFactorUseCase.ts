@@ -4,7 +4,6 @@ import { generateBackupCodes, hashBackupCode } from "../password/backupCode";
 import { verifyPassword } from "../password/passwordHash";
 import { createSecretToken, hashSecretToken } from "../password/secretToken";
 import { generateTotpSecret, matchTotp } from "../password/totp";
-import { recordAuditLog } from "./accessControl";
 import type { Clock } from "./adapter-interface/Clock";
 import type { Repositories } from "./adapter-interface/Repositories";
 import type { SecondFactorChallengeRepository } from "./adapter-interface/SecondFactorChallengeRepository";
@@ -49,12 +48,16 @@ export class TwoFactorUseCase {
 		targetId: string,
 		label: string,
 	) {
-		if (current.tenant)
-			return recordAuditLog(
-				this.repositories.auditLogs,
-				{ tenantId: current.tenant.id, actorUserId: current.user.id, action, targetType: "user", targetId, targetLabel: label },
-				this.clock,
-			);
+		return this.repositories.auditLogs.insert({
+			id: crypto.randomUUID(),
+			tenantId: current.tenant?.id ?? null,
+			actorUserId: current.user.id,
+			action,
+			targetType: "user",
+			targetId,
+			targetLabel: label,
+			createdAt: this.clock.now().toISOString(),
+		});
 	}
 	async status(current: CurrentUser, tenant: Tenant | null) {
 		const factor = await this.store.twoFactors.find(current.user.id);
