@@ -6,7 +6,7 @@ import type { Clock } from "./adapter-interface/Clock";
 import type { Repositories } from "./adapter-interface/Repositories";
 import type { CurrentUser } from "./CurrentUser";
 import { DomainError } from "./DomainError";
-import { TwoFactorUseCase } from "./TwoFactorUseCase";
+import { secondFactorChallengeLifetimeSeconds, TwoFactorUseCase } from "./TwoFactorUseCase";
 
 const now = new Date("2026-12-28T12:34:56.000Z");
 const clock: Clock = { now: () => now };
@@ -355,17 +355,95 @@ describe("TwoFactorUseCase", () => {
 });
 
 describe("second factor failures under concurrency", () => {
-	it("locks the factor when five wrong codes are checked at the same time", async () => {
+	it("locks the factor after five of fifty simultaneous wrong codes and evaluates no code while locked", async () => {
 		const { repositories, state } = createRepositories(enabledFactor(), false, 5);
-		const useCase = new TwoFactorUseCase(repositories, cipher, clock);
+		let evaluated = 0;
+		const countingCipher = {
+			encrypt: cipher.encrypt,
+			decrypt: async (value: string) => {
+				evaluated++;
+				return cipher.decrypt(value);
+			},
+		};
+		const useCase = new TwoFactorUseCase(repositories, countingCipher, clock);
 		const { challengeToken } = await useCase.createSecondFactorChallenge(user);
 
-		const results = await Promise.allSettled(Array.from({ length: 5 }, () => useCase.completeSecondFactorLogin({ challengeToken, code: "000000" })));
+		const results = await Promise.allSettled(Array.from({ length: 50 }, () => useCase.completeSecondFactorLogin({ challengeToken, code: "000000" })));
 
-		expect(results.map((result) => (result.status === "rejected" && result.reason instanceof DomainError ? result.reason.code : result.status))).toEqual(
-			Array.from({ length: 5 }, () => "invalid_second_factor_code"),
-		);
+		const outcomes = results.map((result) => (result.status === "rejected" && result.reason instanceof DomainError ? result.reason.code : result.status));
+		expect(outcomes.filter((outcome) => outcome === "invalid_second_factor_code")).toHaveLength(5);
+		expect(outcomes.filter((outcome) => outcome === "second_factor_locked")).toHaveLength(45);
+		expect(evaluated).toBe(5);
 		expect(state.twoFactor?.lockedUntil).not.toBeNull();
 		await expect(useCase.completeSecondFactorLogin({ challengeToken, code: "000000" })).rejects.toMatchObject({ code: "second_factor_locked" });
+	});
+});
+
+describe("TwoFactorUseCase error paths", () => {
+	const pendingEnrollment: UserTwoFactor = { ...enabledFactor(null), enabledAt: null, pendingSecretCiphertext: `encrypted:${secret}` };
+	const unenrolled: UserTwoFactor = { ...enabledFactor(null), enabledAt: null };
+
+	it.each([
+		[
+			"enrollment confirmation without a string code",
+			pendingEnrollment,
+			(useCase: TwoFactorUseCase) => useCase.confirmEnrollment(current, { code: 123 }),
+			"invalid_input",
+		],
+		[
+			"disable of a factor that is not enabled",
+			unenrolled,
+			(useCase: TwoFactorUseCase) => useCase.disable(current, { password: "x" }),
+			"two_factor_not_enabled",
+		],
+		["disable with neither a password nor a code", enabledFactor(null), (useCase: TwoFactorUseCase) => useCase.disable(current, {}), "invalid_input"],
+		[
+			"disable with a password while the user has no password set",
+			enabledFactor(null),
+			(useCase: TwoFactorUseCase) => useCase.disable(current, { password: "x" }),
+			"invalid_credentials",
+		],
+		["policy update with a non-boolean value", null, (useCase: TwoFactorUseCase) => useCase.updatePolicy(owner, tenant, { required: "yes" }), "invalid_input"],
+		[
+			"login without a string challenge token",
+			enabledFactor(),
+			(useCase: TwoFactorUseCase) => useCase.completeSecondFactorLogin({ code: "000000" }),
+			"second_factor_challenge_invalid",
+		],
+		[
+			"login without a string code",
+			enabledFactor(),
+			(useCase: TwoFactorUseCase) => useCase.completeSecondFactorLogin({ challengeToken: "token", code: 0 }),
+			"second_factor_challenge_invalid",
+		],
+	])("rejects %s with %s", async (_label, factor, run, code) => {
+		const { repositories } = createRepositories(factor);
+		await expect(run(new TwoFactorUseCase(repositories, cipher, clock))).rejects.toMatchObject({ code });
+	});
+
+	it("rejects a challenge once its lifetime has passed", async () => {
+		const { repositories } = createRepositories(enabledFactor());
+		const { challengeToken } = await new TwoFactorUseCase(repositories, cipher, clock).createSecondFactorChallenge(user);
+		const later: Clock = { now: () => new Date(now.getTime() + secondFactorChallengeLifetimeSeconds * 1000) };
+		await expect(new TwoFactorUseCase(repositories, cipher, later).completeSecondFactorLogin({ challengeToken, code: "000000" })).rejects.toMatchObject({
+			code: "second_factor_challenge_invalid",
+		});
+	});
+
+	it("rejects a valid challenge for a user without an enabled factor", async () => {
+		const { repositories } = createRepositories(null);
+		const useCase = new TwoFactorUseCase(repositories, cipher, clock);
+		const { challengeToken } = await useCase.createSecondFactorChallenge(user);
+		await expect(useCase.completeSecondFactorLogin({ challengeToken, code: "000000" })).rejects.toMatchObject({ code: "invalid_second_factor_code" });
+	});
+
+	it.each([
+		["the target does not exist", null],
+		["the target belongs to another tenant", { ...user, tenantId: "tenant-2" }],
+	])("refuses an owner reset when %s", async (_label, target) => {
+		const { repositories, state } = createRepositories(enabledFactor());
+		const withTarget = { ...repositories, users: { findById: async () => target } } as unknown as Repositories;
+		await expect(new TwoFactorUseCase(withTarget, cipher, clock).resetByOwner(owner, tenant, user.id)).rejects.toMatchObject({ code: "not_found" });
+		expect(state.twoFactor).not.toBeNull();
 	});
 });

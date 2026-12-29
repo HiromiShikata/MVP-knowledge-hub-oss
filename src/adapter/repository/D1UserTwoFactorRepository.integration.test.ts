@@ -1,6 +1,15 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import type { Clock } from "../../domain/usecase/adapter-interface/Clock";
+import type { Repositories } from "../../domain/usecase/adapter-interface/Repositories";
+import { DomainError } from "../../domain/usecase/DomainError";
+import { TwoFactorUseCase } from "../../domain/usecase/TwoFactorUseCase";
+import { D1SecondFactorChallengeRepository } from "./D1SecondFactorChallengeRepository";
+import { D1TenantTwoFactorPolicyRepository } from "./D1TenantTwoFactorPolicyRepository";
+import { D1UserBackupCodeRepository } from "./D1UserBackupCodeRepository";
 import { D1UserTwoFactorRepository } from "./D1UserTwoFactorRepository";
+
+const clock: Clock = { now: () => new Date("2026-12-28T12:34:56.000Z") };
 
 describe("D1UserTwoFactorRepository.consumeTimeStep", () => {
 	it("atomically accepts a newer step once and rejects the same step on a concurrent request", async () => {
@@ -33,5 +42,40 @@ describe("D1UserTwoFactorRepository.incrementFailure", () => {
 		expect(results.map((result) => result?.failedAttemptCount).sort((a, b) => (a ?? -1) - (b ?? -1))).toEqual([0, 1, 2, 3, 4]);
 		expect(results.filter((result) => result?.lockedUntil === lockedUntil)).toHaveLength(1);
 		expect(await repository.find(userId)).toMatchObject({ failedAttemptCount: 0, lockedUntil });
+	});
+});
+
+describe("D1 second factor failures under concurrency", () => {
+	it("evaluates no more than five of fifty simultaneous wrong codes and locks the factor", async () => {
+		const userId = `two-factor-user-${crypto.randomUUID()}`;
+		await env.DB.prepare(
+			"INSERT INTO user_two_factors (user_id,secret_ciphertext,pending_secret_ciphertext,enabled_at,last_time_step,failed_attempt_count,locked_until) VALUES (?,?,?,?,?,?,?)",
+		)
+			.bind(userId, "encrypted:AAAAAAAAAAAAAAAAAAAAAAAA", null, "2026-12-28T00:00:00.000Z", null, 0, null)
+			.run();
+		const repositories = {
+			twoFactors: new D1UserTwoFactorRepository(env.DB),
+			backupCodes: new D1UserBackupCodeRepository(env.DB),
+			secondFactorChallenges: new D1SecondFactorChallengeRepository(env.DB),
+			twoFactorPolicies: new D1TenantTwoFactorPolicyRepository(env.DB),
+		} as unknown as Repositories;
+		let evaluated = 0;
+		const countingCipher = {
+			encrypt: async (value: string) => value,
+			decrypt: async (value: string) => {
+				evaluated++;
+				return value.replace("encrypted:", "");
+			},
+		};
+		const useCase = new TwoFactorUseCase(repositories, countingCipher, clock);
+		const { challengeToken } = await useCase.createSecondFactorChallenge({ id: userId });
+
+		const results = await Promise.allSettled(Array.from({ length: 50 }, () => useCase.completeSecondFactorLogin({ challengeToken, code: "000000" })));
+
+		const outcomes = results.map((result) => (result.status === "rejected" && result.reason instanceof DomainError ? result.reason.code : result.status));
+		expect(outcomes.filter((outcome) => outcome === "invalid_second_factor_code")).toHaveLength(5);
+		expect(outcomes.filter((outcome) => outcome === "second_factor_locked")).toHaveLength(45);
+		expect(evaluated).toBe(5);
+		expect(await repositories.twoFactors.find(userId)).toMatchObject({ lockedUntil: expect.any(String) });
 	});
 });
