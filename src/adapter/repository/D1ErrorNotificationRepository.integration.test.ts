@@ -63,6 +63,19 @@ describe("D1ErrorNotificationRepository digest claims", () => {
 		expect(await repository.claimDigest({ day: "2026-12-12", now })).toBe(false);
 	});
 
+	it("lists only the days whose digest is marked failed", async () => {
+		const repository = new D1ErrorNotificationRepository(env.DB);
+		expect(await repository.claimDigest({ day: "2026-12-14", now })).toBe(true);
+		await repository.markDigestFailed("2026-12-14");
+		expect(await repository.claimDigest({ day: "2026-12-15", now })).toBe(true);
+		await repository.markDigestSent("2026-12-15");
+
+		const failed = await repository.listFailedDigestDays();
+
+		expect(failed).toContain("2026-12-14");
+		expect(failed).not.toContain("2026-12-15");
+	});
+
 	it("takes a day again after it is marked failed, and does not take a day still marked sending", async () => {
 		const repository = new D1ErrorNotificationRepository(env.DB);
 		expect(await repository.claimDigest({ day: "2026-12-13", now })).toBe(true);

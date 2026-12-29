@@ -21,7 +21,7 @@ const reportTimes = async (reporter: ErrorNotificationUseCase, count: number, na
 	for (let attempt = 0; attempt < count; attempt += 1) await reporter.report("api GET", errorWithStack("again", name));
 };
 
-describe("ErrorNotificationDigestUseCase.sendPreviousDay", () => {
+describe("ErrorNotificationDigestUseCase.sendPending", () => {
 	it("sends one mail for the previous UTC day listing each error seen four or more times, with its count", async () => {
 		const { time, reporter, digest, mailSender } = setup("2026-12-28T12:00:00.000Z");
 		await reportTimes(reporter, 5);
@@ -29,7 +29,7 @@ describe("ErrorNotificationDigestUseCase.sendPreviousDay", () => {
 		mailSender.sent.length = 0;
 		time.set("2026-12-29T00:05:00.000Z");
 
-		await digest.sendPreviousDay();
+		await digest.sendPending();
 
 		expect(mailSender.sent).toHaveLength(1);
 		const [mail] = mailSender.sent;
@@ -45,15 +45,15 @@ describe("ErrorNotificationDigestUseCase.sendPreviousDay", () => {
 		mailSender.sent.length = 0;
 		time.set("2026-12-29T00:05:00.000Z");
 
-		await digest.sendPreviousDay();
+		await digest.sendPending();
 
 		expect(mailSender.sent).toHaveLength(0);
 	});
 
 	it("does not send a mail when the previous UTC day had no error at all", async () => {
-		const { time, digest, mailSender } = setup("2026-12-29T00:05:00.000Z");
+		const { digest, mailSender } = setup("2026-12-29T00:05:00.000Z");
 
-		await digest.sendPreviousDay();
+		await digest.sendPending();
 
 		expect(mailSender.sent).toHaveLength(0);
 	});
@@ -66,7 +66,7 @@ describe("ErrorNotificationDigestUseCase.sendPreviousDay", () => {
 		mailSender.sent.length = 0;
 		time.set("2026-12-29T00:05:00.000Z");
 
-		await digest.sendPreviousDay();
+		await digest.sendPending();
 
 		expect(mailSender.sent).toHaveLength(1);
 		expect(mailSender.sent[0].text).toContain("回数: 4");
@@ -78,8 +78,8 @@ describe("ErrorNotificationDigestUseCase.sendPreviousDay", () => {
 		mailSender.sent.length = 0;
 		time.set("2026-12-29T00:05:00.000Z");
 
-		await digest.sendPreviousDay();
-		await digest.sendPreviousDay();
+		await digest.sendPending();
+		await digest.sendPending();
 
 		expect(mailSender.sent).toHaveLength(1);
 	});
@@ -92,12 +92,32 @@ describe("ErrorNotificationDigestUseCase.sendPreviousDay", () => {
 		time.set("2026-12-29T00:05:00.000Z");
 		mailSender.failNext = 1;
 
-		await expect(digest.sendPreviousDay()).rejects.toThrow("E_DELIVERY_FAILED");
+		await expect(digest.sendPending()).rejects.toThrow(AggregateError);
 		expect(repository.digestState("2026-12-28")).toBe("failed");
-		await digest.sendPreviousDay();
+		await digest.sendPending();
 
 		expect(mailSender.sent).toHaveLength(1);
 		expect(repository.digestState("2026-12-28")).toBe("sent");
+	});
+
+	it("resends a digest whose send failed on an earlier run, together with the digest of the day that follows", async () => {
+		const mailSender = new FakeMailSender();
+		const { time, reporter, digest } = setup("2026-12-28T12:00:00.000Z", mailSender);
+		await reportTimes(reporter, 4);
+		time.set("2026-12-29T00:05:00.000Z");
+		mailSender.failNext = 1;
+		await expect(digest.sendPending()).rejects.toThrow(AggregateError);
+		mailSender.sent.length = 0;
+		time.set("2026-12-29T12:00:00.000Z");
+		await reportTimes(reporter, 4);
+		time.set("2026-12-30T00:05:00.000Z");
+
+		await digest.sendPending();
+
+		expect(mailSender.sent.filter((mail) => mail.subject.includes("前日に")).map((mail) => mail.subject.match(/UTC (\d{4}-\d{2}-\d{2})/)?.[1])).toEqual([
+			"2026-12-28",
+			"2026-12-29",
+		]);
 	});
 
 	it("does not send a digest whose previous run is still marked as sending", async () => {
@@ -107,7 +127,7 @@ describe("ErrorNotificationDigestUseCase.sendPreviousDay", () => {
 		time.set("2026-12-29T00:05:00.000Z");
 		await repository.claimDigest({ day: "2026-12-28", now: "2026-12-29T00:04:00.000Z" });
 
-		await digest.sendPreviousDay();
+		await digest.sendPending();
 
 		expect(mailSender.sent).toHaveLength(0);
 	});
@@ -116,7 +136,7 @@ describe("ErrorNotificationDigestUseCase.sendPreviousDay", () => {
 		const { time, digest, mailSender, logs, repository } = setup("2026-12-29T00:05:00.000Z", new FakeMailSender(), null);
 		time.set("2026-12-29T00:05:00.000Z");
 
-		await digest.sendPreviousDay();
+		await digest.sendPending();
 
 		expect(mailSender.sent).toHaveLength(0);
 		expect(repository.digestState("2026-12-28")).toBeUndefined();
@@ -133,9 +153,9 @@ describe("ErrorNotificationDigestUseCase.sendPreviousDay", () => {
 			throw new Error("D1 unavailable");
 		};
 
-		await expect(digest.sendPreviousDay()).rejects.toThrow("D1 unavailable");
+		await expect(digest.sendPending()).rejects.toThrow(AggregateError);
 		repository.markDigestSent = markDigestSent;
-		await digest.sendPreviousDay();
+		await digest.sendPending();
 
 		expect(mailSender.sent).toHaveLength(1);
 	});

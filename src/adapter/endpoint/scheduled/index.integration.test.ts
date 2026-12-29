@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { D1ErrorNotificationRepository } from "../../repository/D1ErrorNotificationRepository";
 import { createRecordingSendEmail } from "../../mail/sendEmail.testSupport";
+import { D1ErrorNotificationRepository } from "../../repository/D1ErrorNotificationRepository";
 import { handleScheduled } from "./index";
 
 const previousUtcDay = () => new Date(Date.now() - 24 * 60 * 60_000).toISOString().slice(0, 10);

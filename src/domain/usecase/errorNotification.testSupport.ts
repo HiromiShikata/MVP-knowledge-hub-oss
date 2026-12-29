@@ -1,9 +1,5 @@
 import type { Clock } from "./adapter-interface/Clock";
-import type {
-	ErrorNotificationOccurrence,
-	ErrorNotificationRepository,
-	FrequentErrorCount,
-} from "./adapter-interface/ErrorNotificationRepository";
+import type { ErrorNotificationOccurrence, ErrorNotificationRepository, FrequentErrorCount } from "./adapter-interface/ErrorNotificationRepository";
 import type { MailMessage, MailSender } from "./adapter-interface/MailSender";
 
 type OccurrenceRow = { fingerprint: string; day: string; source: string; kind: string; occurrences: number };
@@ -35,6 +31,13 @@ export class FakeErrorNotificationRepository implements ErrorNotificationReposit
 			.filter((row) => row.day === input.day && row.occurrences >= input.minimumOccurrences)
 			.map((row) => ({ source: row.source, kind: row.kind, occurrences: row.occurrences }))
 			.sort((left, right) => `${left.source}\n${left.kind}`.localeCompare(`${right.source}\n${right.kind}`));
+	}
+
+	async listFailedDigestDays(): Promise<string[]> {
+		return [...this.digests.entries()]
+			.filter(([, state]) => state === "failed")
+			.map(([day]) => day)
+			.sort();
 	}
 
 	async markDigestSent(day: string): Promise<void> {

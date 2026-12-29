@@ -19,7 +19,7 @@ const failingDatabase = (database: D1Database) =>
 const unexpectedFailureRequest = () => new Request("https://test.invalid/api/tenants", { headers: { cookie: "session=abc123" } });
 
 describe("unexpected error notification at the REST boundary", () => {
-	it("keeps the 500 response unchanged and mails the operator once per day", async () => {
+	it("keeps the 500 response unchanged and mails the operator for the first three occurrences of the day", async () => {
 		const recording = createRecordingSendEmail();
 		const environment = {
 			DB: failingDatabase(env.DB),
@@ -34,12 +34,14 @@ describe("unexpected error notification at the REST boundary", () => {
 		expect(response.status).toBe(500);
 		expect(await response.json()).toEqual({ error: "internal_error" });
 
-		const second = createExecutionContext();
-		const again = await handleApiRequest(unexpectedFailureRequest(), environment, second);
-		await waitOnExecutionContext(second);
-		expect(again.status).toBe(500);
+		for (let attempt = 0; attempt < 3; attempt += 1) {
+			const next = createExecutionContext();
+			const again = await handleApiRequest(unexpectedFailureRequest(), environment, next);
+			await waitOnExecutionContext(next);
+			expect(again.status).toBe(500);
+		}
 
-		expect(recording.messages).toHaveLength(1);
+		expect(recording.messages).toHaveLength(3);
 		expect(JSON.stringify(recording.messages)).not.toContain("hunter2");
 		expect(JSON.stringify(recording.messages)).not.toContain("abc123");
 	});

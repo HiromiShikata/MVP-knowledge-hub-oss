@@ -5,7 +5,8 @@ import type { MailMessage, MailSender } from "./adapter-interface/MailSender";
 export type ErrorNotificationSettings = { recipient: string; sender: string };
 export type ErrorNotificationLogger = { error: (message: string) => void };
 
-const staleClaimMilliseconds = 10 * 60_000;
+export const frequentOccurrenceThreshold = 4;
+const reportedOccurrenceLimit = frequentOccurrenceThreshold - 1;
 const reportedFrameLimit = 5;
 const fingerprintFrameLimit = 3;
 
@@ -33,18 +34,28 @@ const digest = async (text: string) => {
 	return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+export const utcDay = (instant: Date) => instant.toISOString().slice(0, 10);
 
-const buildMail = (settings: ErrorNotificationSettings, source: string, name: string, frames: string[], occurredAt: string): MailMessage => {
+export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+
+const buildMail = (
+	settings: ErrorNotificationSettings,
+	source: string,
+	name: string,
+	frames: string[],
+	occurredAt: string,
+	occurrence: number,
+): MailMessage => {
 	const lines = [
 		"予期しないエラーが発生しました。",
 		`発生元: ${source}`,
 		`エラーの種類: ${name}`,
-		`最初の発生時刻 (UTC): ${occurredAt}`,
+		`発生時刻 (UTC): ${occurredAt}`,
+		`この日の発生回数: ${occurrence}`,
 		"呼び出し元 (先頭):",
 		...frames.slice(0, reportedFrameLimit).map((frame) => `  ${frame}`),
 		"",
-		"同じエラーは UTC の同じ日に 1 通だけ送ります。",
+		`同じエラーは UTC の同じ日の ${frequentOccurrenceThreshold} 回目以降は送らず、翌日に回数だけ集計して送ります。`,
 		"エラーのメッセージ、要求の本文、認証情報は含めていません。",
 	];
 	const text = lines.join("\n");
@@ -79,26 +90,15 @@ export class ErrorNotificationUseCase {
 			}
 			const fingerprint = await digest(JSON.stringify([source, summary.name, summary.frames.slice(0, fingerprintFrameLimit)]));
 			const now = this.clock.now();
-			const day = now.toISOString().slice(0, 10);
-			const claimed = await this.repository.claim({
-				fingerprint,
-				day,
-				now: now.toISOString(),
-				staleBefore: new Date(now.getTime() - staleClaimMilliseconds).toISOString(),
-			});
-			if (!claimed) return;
+			const occurrence = await this.repository.recordOccurrence({ fingerprint, day: utcDay(now), source, kind: summary.name });
+			if (occurrence > reportedOccurrenceLimit) return;
 			try {
-				await this.mailSender.send(buildMail(this.settings, source, summary.name, summary.frames, now.toISOString()));
+				await this.mailSender.send(buildMail(this.settings, source, summary.name, summary.frames, now.toISOString(), occurrence));
 			} catch (sendError) {
-				this.logger.error(
-					`error notification send failed; the next occurrence today will retry: source=${source} name=${summary.name} reason=${reasonOf(sendError)}`,
-				);
-				await this.repository.markFailed({ fingerprint, day });
-				return;
+				this.logger.error(`error notification send failed: source=${source} name=${summary.name} occurrence=${occurrence} reason=${reasonOf(sendError)}`);
 			}
-			await this.repository.markSent({ fingerprint, day });
-		} catch (failure) {
-			this.logger.error(`error notification failed: reason=${reasonOf(failure)}`);
+		} catch (recordError) {
+			this.logger.error(`error notification could not be recorded: source=${source} reason=${reasonOf(recordError)}`);
 		}
 	}
 }
