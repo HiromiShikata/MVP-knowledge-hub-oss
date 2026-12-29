@@ -267,6 +267,22 @@ describe("TwoFactorUseCase", () => {
 		expect(state.required).toBe(true);
 	});
 
+	it("refuses to require two-factor authentication while the secret cipher is unusable, and still allows relaxing it", async () => {
+		const { repositories, state } = createRepositories();
+		const broken = {
+			encrypt: async () => {
+				throw new Error("SECRET_ENCRYPTION_KEY is not set");
+			},
+			decrypt: async (value: string) => value,
+		};
+		const useCase = new TwoFactorUseCase(repositories, broken, clock);
+		await expect(useCase.updatePolicy(owner, tenant, { required: true })).rejects.toThrow("SECRET_ENCRYPTION_KEY is not set");
+		expect(state.required).toBe(false);
+		state.required = true;
+		expect(await useCase.updatePolicy(owner, tenant, { required: false })).toEqual({ required: false });
+		expect(state.required).toBe(false);
+	});
+
 	it.each([
 		[false, false],
 		[true, true],

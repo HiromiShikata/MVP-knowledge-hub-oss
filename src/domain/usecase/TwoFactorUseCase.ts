@@ -179,6 +179,7 @@ export class TwoFactorUseCase {
 	async updatePolicy(current: CurrentUser, tenant: Tenant, input: Input) {
 		if (current.actor.tenantId !== tenant.id || !current.actor.roles.some((role) => role.isOwner)) throw new DomainError("forbidden");
 		if (typeof input.required !== "boolean") throw new DomainError("invalid_input");
+		if (input.required) await this.secretCipher.decrypt(await this.secretCipher.encrypt("policy-check"));
 		await this.store.twoFactorPolicies.save({ tenantId: tenant.id, required: input.required });
 		await this.record(current, "two_factor_policy.updated", tenant.id, tenant.name);
 		return { required: input.required };
