@@ -105,6 +105,7 @@ const createFakes = (
 		processed?: string[];
 		snapshot?: SubscriptionSnapshot;
 		checkoutSession?: CheckoutSession;
+		reservationRace?: CheckoutSession;
 		conflictOnStart?: boolean;
 		cancelFailures?: number;
 	} = {},
@@ -136,6 +137,10 @@ const createFakes = (
 			const key = `${tenantId}:${planId}`;
 			const existing = checkoutSessions.get(key);
 			if (existing && existing.expiresAt > now) return false;
+			if (options.reservationRace) {
+				checkoutSessions.set(key, options.reservationRace);
+				return false;
+			}
 			checkoutSessions.set(key, { tenantId, planId, attemptId, url: null, expiresAt: reservedUntil });
 			return true;
 		},
@@ -465,14 +470,24 @@ describe("BillingUseCase checkout session reuse", () => {
 		expect(checkouts).toHaveLength(1);
 	});
 
-	it("refuses a press while another attempt for the same plan is still being created", async () => {
+	it("reuses the attempt of a checkout session that is still being created", async () => {
 		const { usecase, checkouts } = createFakes({
 			checkoutSession: { tenantId: "tenant-1", planId: "plan-1", attemptId: "in-flight", url: null, expiresAt: "2026-12-28T12:05:00.000Z" },
 		});
-		await expect(usecase.createCheckoutSession(ownerOf("tenant-1"), tenant, { planId: "plan-1" })).rejects.toMatchObject({
-			code: "checkout_in_progress",
+		expect(await usecase.createCheckoutSession(ownerOf("tenant-1"), tenant, { planId: "plan-1" })).toEqual({
+			url: "https://checkout.example.test/cs_1",
 		});
-		expect(checkouts).toEqual([]);
+		expect(checkouts).toEqual([expect.objectContaining({ idempotencyKey: "in-flight" })]);
+	});
+
+	it("reuses the stored attempt after losing the checkout reservation race", async () => {
+		const { usecase, checkouts } = createFakes({
+			reservationRace: { tenantId: "tenant-1", planId: "plan-1", attemptId: "raced-attempt", url: null, expiresAt: "2026-12-28T12:05:00.000Z" },
+		});
+		expect(await usecase.createCheckoutSession(ownerOf("tenant-1"), tenant, { planId: "plan-1" })).toEqual({
+			url: "https://checkout.example.test/cs_1",
+		});
+		expect(checkouts).toEqual([expect.objectContaining({ idempotencyKey: "raced-attempt" })]);
 	});
 
 	it("records one checkout creation in the audit log and not the reuse of the session", async () => {

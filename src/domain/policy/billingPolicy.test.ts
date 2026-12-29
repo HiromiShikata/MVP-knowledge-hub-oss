@@ -58,7 +58,7 @@ describe("requiresPaidAccess", () => {
 
 describe("isPaidAccessGateEnabled", () => {
 	it.each([
-		{ value: undefined, enabled: true },
+		{ value: null, enabled: true },
 		{ value: "", enabled: true },
 		{ value: "enabled", enabled: true },
 		{ value: "off", enabled: true },
