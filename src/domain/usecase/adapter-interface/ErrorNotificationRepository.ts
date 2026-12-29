@@ -1,7 +1,11 @@
-export type ErrorNotificationKey = { fingerprint: string; day: string };
+export type ErrorNotificationOccurrence = { fingerprint: string; day: string; source: string; kind: string };
+
+export type FrequentErrorCount = { source: string; kind: string; occurrences: number };
 
 export interface ErrorNotificationRepository {
-	claim(input: ErrorNotificationKey & { now: string; staleBefore: string }): Promise<boolean>;
-	markSent(key: ErrorNotificationKey): Promise<void>;
-	markFailed(key: ErrorNotificationKey): Promise<void>;
+	recordOccurrence(input: ErrorNotificationOccurrence): Promise<number>;
+	claimDigest(input: { day: string; now: string }): Promise<boolean>;
+	listFrequentErrors(input: { day: string; minimumOccurrences: number }): Promise<FrequentErrorCount[]>;
+	markDigestSent(day: string): Promise<void>;
+	markDigestFailed(day: string): Promise<void>;
 }
