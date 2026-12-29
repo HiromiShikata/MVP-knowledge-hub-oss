@@ -11,6 +11,7 @@ import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
 import { TwoFactorUseCase } from "../../../domain/usecase/TwoFactorUseCase";
 import { UserImportUseCase } from "../../../domain/usecase/UserImportUseCase";
 import { UserUseCase } from "../../../domain/usecase/UserUseCase";
+import { WebCryptoAesGcmSecretCipher } from "../../crypto/WebCryptoAesGcmSecretCipher";
 import { json, noContent, pageParameters } from "./http";
 import type { ApiEnvironment } from "./index";
 import { knowledgeRoutes } from "./knowledgeRoutes";
@@ -44,8 +45,14 @@ export const tenantRoutes: Route[] = [
 	[
 		"PUT",
 		/^two-factor-policy$/,
-		async ({ repositories, clock, current, tenant, input }) =>
-			json(await new TwoFactorUseCase(repositories, unavailableSecretCipher, clock).updatePolicy(current, tenant, input)),
+		async ({ repositories, clock, current, tenant, input, environment }) =>
+			json(
+				await new TwoFactorUseCase(repositories, new WebCryptoAesGcmSecretCipher(() => environment.SECRET_ENCRYPTION_KEY), clock).updatePolicy(
+					current,
+					tenant,
+					input,
+				),
+			),
 	],
 	[
 		"DELETE",
