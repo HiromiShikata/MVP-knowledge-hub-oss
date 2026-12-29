@@ -16,7 +16,14 @@ import { errorResponse, json, noContent, pageParameters, readInput, sessionCooki
 import { handleStripeWebhook } from "./stripeWebhook";
 import { tenantRoutes } from "./tenantRoutes";
 
-export type ApiEnvironment = BillingEnvironment & { GIT_COMMIT?: string; EMAIL?: SendEmail; MAIL_SENDER_ADDRESS?: string; OPERATOR_EMAIL_ADDRESS?: string; AI?: Ai; PAID_ACCESS_GATE?: string };
+export type ApiEnvironment = BillingEnvironment & {
+	GIT_COMMIT?: string;
+	EMAIL?: SendEmail;
+	MAIL_SENDER_ADDRESS?: string;
+	OPERATOR_EMAIL_ADDRESS?: string;
+	AI?: Ai;
+	PAID_ACCESS_GATE?: string;
+};
 
 const requireSameOrigin = (request: Request, url: URL) => {
 	const origin = request.headers.get("origin");
