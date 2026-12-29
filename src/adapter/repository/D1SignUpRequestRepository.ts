@@ -65,8 +65,6 @@ export class D1SignUpRequestRepository implements SignUpRequestRepository {
 		await this.database.prepare("DELETE FROM sign_up_requests WHERE id=? AND used_at IS NULL").bind(id).run();
 	}
 
-	// The first statement claims the request. Every later statement runs only when that claim marked this tenant on the request,
-	// so a failed or already-used claim writes nothing. A failing statement rolls back the whole batch.
 	async complete(completion: SignUpCompletion) {
 		const { requestId, usedAt, tenant, ownerRole, owner, auditLog } = completion;
 		const guard = "EXISTS (SELECT 1 FROM sign_up_requests WHERE id=? AND used_at=? AND tenant_id=?)";
