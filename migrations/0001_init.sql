@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, tenant_id TEXT, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, password_hash TEXT, is_super_admin INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'invited', consented_at TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tenants (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, website_url TEXT, status TEXT NOT NULL DEFAULT 'active', notification_email TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS roles (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT NOT NULL, is_owner INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, UNIQUE(tenant_id,name));
+CREATE TABLE IF NOT EXISTS permissions (code TEXT PRIMARY KEY, label TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS role_permissions (role_id TEXT, permission_code TEXT, PRIMARY KEY(role_id,permission_code));
+CREATE TABLE IF NOT EXISTS user_roles (user_id TEXT, role_id TEXT, PRIMARY KEY(user_id,role_id));
+CREATE TABLE IF NOT EXISTS account_invitations (id TEXT PRIMARY KEY, tenant_id TEXT, user_id TEXT, token_hash TEXT NOT NULL, issued_by_user_id TEXT, expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_id TEXT, token_hash TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit_logs (id TEXT PRIMARY KEY, tenant_id TEXT, actor_user_id TEXT, action TEXT, target_type TEXT, target_id TEXT, target_label TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS organizations (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, name TEXT NOT NULL, parent_organization_id TEXT, created_at TEXT NOT NULL, UNIQUE(tenant_id,name));
+CREATE TABLE IF NOT EXISTS user_organizations (user_id TEXT, organization_id TEXT, PRIMARY KEY(user_id,organization_id));
+CREATE TABLE IF NOT EXISTS user_viewable_organizations (user_id TEXT, organization_id TEXT, PRIMARY KEY(user_id,organization_id));
+INSERT OR IGNORE INTO permissions VALUES ('tenant.manage','テナント管理'),('member.manage','メンバー管理'),('role.manage','ロール管理'),('knowledgeSource.manage','ナレッジ源管理'),('knowledge.read','ナレッジ閲覧と質問'),('setting.manage','設定管理'),('auditLog.read','監査ログ閲覧');
+CREATE INDEX IF NOT EXISTS sessions_token_hash ON sessions(token_hash);
+CREATE INDEX IF NOT EXISTS account_invitations_token_hash ON account_invitations(token_hash);
+CREATE INDEX IF NOT EXISTS users_tenant ON users(tenant_id);
+CREATE INDEX IF NOT EXISTS audit_logs_tenant ON audit_logs(tenant_id,created_at);
