@@ -1,4 +1,5 @@
 import type { MailSender } from "../../../domain/usecase/adapter-interface/MailSender";
+import { DomainError } from "../../../domain/usecase/DomainError";
 import { requireEmail } from "../../../domain/usecase/input";
 import { PasswordResetUseCase } from "../../../domain/usecase/PasswordResetUseCase";
 import { workerClock } from "../../clock/WorkerClock";
@@ -14,6 +15,7 @@ export type PasswordResetEnvironment = {
 	MAIL_SENDER_ADDRESS?: string;
 	OPERATOR_EMAIL_ADDRESS?: string;
 	PUBLIC_APP_URL?: string;
+	PASSWORD_RESET_ENABLED?: string;
 };
 
 const unboundMailSender: MailSender = {
@@ -43,7 +45,11 @@ export const handlePasswordReset = async (
 	environment: PasswordResetEnvironment,
 	ctx: ExecutionContext,
 ): Promise<Response | null> => {
-	if (url.pathname === "/api/password-reset-requests" && request.method === "POST") {
+	const isRequest = url.pathname === "/api/password-reset-requests" && request.method === "POST";
+	const completion = url.pathname.match(/^\/api\/password-resets\/([^/]+)\/completion$/);
+	if (!isRequest && !(completion && request.method === "POST")) return null;
+	if (environment.PASSWORD_RESET_ENABLED !== "true") throw new DomainError("not_found");
+	if (isRequest) {
 		const email = requireEmail((await readInput(request)).email);
 		ctx.waitUntil(
 			(async () => {
@@ -56,10 +62,6 @@ export const handlePasswordReset = async (
 		);
 		return json({ status: "accepted" }, 202);
 	}
-	const completion = url.pathname.match(/^\/api\/password-resets\/([^/]+)\/completion$/);
-	if (completion && request.method === "POST") {
-		await createUseCase(environment).complete(decodeURIComponent(completion[1] ?? ""), await readInput(request));
-		return noContent();
-	}
-	return null;
+	await createUseCase(environment).complete(decodeURIComponent(completion?.[1] ?? ""), await readInput(request));
+	return noContent();
 };

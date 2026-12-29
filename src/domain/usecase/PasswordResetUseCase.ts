@@ -53,7 +53,7 @@ export class PasswordResetUseCase {
 			usedAt: null,
 			createdAt: nowIso,
 		};
-		const issued = await this.repositories.passwordResets.issueWithinLimit(reset, nowIso, sinceIso, maximumPasswordResetRequestsPerHour);
+		const issued = await this.repositories.passwordResets.issueWithinLimit(reset, sinceIso, maximumPasswordResetRequestsPerHour);
 		if (!issued) return;
 		const link = `${this.settings.appOrigin}/password-reset/${token}`;
 		await this.mailSender.send({
@@ -84,6 +84,7 @@ export class PasswordResetUseCase {
 			userId: user.id,
 			passwordHash,
 			usedAt: nowIso,
+			claimId: crypto.randomUUID(),
 			auditLog: {
 				id: crypto.randomUUID(),
 				tenantId: reset.tenantId,

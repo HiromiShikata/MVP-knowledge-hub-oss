@@ -6,11 +6,12 @@ export type PasswordResetCompletion = {
 	userId: string;
 	passwordHash: string;
 	usedAt: string;
+	claimId: string;
 	auditLog: AuditLog;
 };
 
 export interface PasswordResetRepository {
 	findByTokenHash(tokenHash: string): Promise<PasswordReset | null>;
-	issueWithinLimit(reset: PasswordReset, supersededAt: string, sinceIso: string, maximum: number): Promise<boolean>;
+	issueWithinLimit(reset: PasswordReset, sinceIso: string, maximum: number): Promise<boolean>;
 	complete(completion: PasswordResetCompletion): Promise<boolean>;
 }

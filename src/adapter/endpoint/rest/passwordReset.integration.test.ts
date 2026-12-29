@@ -42,6 +42,7 @@ const environmentWith = (recording: ReturnType<typeof createRecordingSendEmail>)
 	EMAIL: recording.binding,
 	MAIL_SENDER_ADDRESS: "sender@example.com",
 	PUBLIC_APP_URL: appOrigin,
+	PASSWORD_RESET_ENABLED: "true",
 });
 
 const callApi = async (recording: ReturnType<typeof createRecordingSendEmail>, path: string, method: string, body?: unknown, cookie?: string) => {
@@ -89,6 +90,40 @@ describe("password reset at the REST boundary", () => {
 		expect(stored?.count).toBe(3);
 	});
 
+	it("answers 404 and writes nothing for both reset routes while the feature is off", async () => {
+		const account = await seedAccount();
+		const recording = createRecordingSendEmail();
+		const ctx = createExecutionContext();
+		const off = { DB: env.DB, EMAIL: recording.binding, MAIL_SENDER_ADDRESS: "sender@example.com", PUBLIC_APP_URL: appOrigin };
+
+		const request = await handleApiRequest(jsonRequest("/api/password-reset-requests", "POST", { email: account.email }), off, ctx);
+		const completion = await handleApiRequest(jsonRequest("/api/password-resets/abc/completion", "POST", { password: newPassword }), off, ctx);
+		await waitOnExecutionContext(ctx);
+
+		expect(request.status).toBe(404);
+		expect(completion.status).toBe(404);
+		expect(recording.messages).toHaveLength(0);
+		const stored = await env.DB.prepare("SELECT COUNT(*) AS count FROM password_resets WHERE user_id=?").bind(account.id).first<{ count: number }>();
+		expect(stored?.count).toBe(0);
+	});
+
+	it("lets exactly one of five simultaneous completions of one link succeed and writes one audit log", async () => {
+		const account = await seedAccount();
+		const recording = createRecordingSendEmail();
+		await callApi(recording, "/api/password-reset-requests", "POST", { email: account.email });
+		const token = tokenFromLastMail(recording);
+
+		const responses = await Promise.all(
+			Array.from({ length: 5 }, () => callApi(recording, `/api/password-resets/${token}/completion`, "POST", { password: newPassword })),
+		);
+
+		expect(responses.map((response) => response.status).sort()).toEqual([204, 410, 410, 410, 410]);
+		const audits = await env.DB.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE target_id=? AND action='password_reset.completed'")
+			.bind(account.id)
+			.first<{ count: number }>();
+		expect(audits?.count).toBe(1);
+	});
+
 	it("answers the same 202 for an unregistered address and sends nothing", async () => {
 		const recording = createRecordingSendEmail();
 
@@ -125,7 +160,7 @@ describe("password reset at the REST boundary", () => {
 		const ctx = createExecutionContext();
 		const response = await handleApiRequest(
 			jsonRequest("/api/password-reset-requests", "POST", { email: account.email }),
-			{ DB: env.DB, MAIL_SENDER_ADDRESS: "sender@example.com", PUBLIC_APP_URL: appOrigin },
+			{ DB: env.DB, MAIL_SENDER_ADDRESS: "sender@example.com", PUBLIC_APP_URL: appOrigin, PASSWORD_RESET_ENABLED: "true" },
 			ctx,
 		);
 		await waitOnExecutionContext(ctx);
@@ -217,7 +252,7 @@ describe("password reset at the REST boundary", () => {
 		const ctx = createExecutionContext();
 		const response = await handleApiRequest(
 			jsonRequest("/api/password-reset-requests", "POST", { email: account.email }),
-			{ DB: env.DB, EMAIL: recording.binding, MAIL_SENDER_ADDRESS: "sender@example.com", PUBLIC_APP_URL: appOrigin },
+			{ DB: env.DB, EMAIL: recording.binding, MAIL_SENDER_ADDRESS: "sender@example.com", PUBLIC_APP_URL: appOrigin, PASSWORD_RESET_ENABLED: "true" },
 			ctx,
 		);
 		await waitOnExecutionContext(ctx);

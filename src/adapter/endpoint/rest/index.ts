@@ -25,6 +25,7 @@ export type ApiEnvironment = BillingEnvironment & {
 	AI?: Ai;
 	PUBLIC_APP_URL?: string;
 	PAID_ACCESS_GATE?: string;
+	PASSWORD_RESET_ENABLED?: string;
 };
 
 const requireSameOrigin = (request: Request, url: URL) => {

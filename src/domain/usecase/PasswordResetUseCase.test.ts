@@ -62,9 +62,8 @@ const createHarness = (
 	const auditLogs: AuditLog[] = [];
 	const passwordResets: PasswordResetRepository = {
 		findByTokenHash: async (tokenHash) => resets.find((reset) => reset.tokenHash === tokenHash) ?? null,
-		issueWithinLimit: async (reset, supersededAt, sinceIso, maximum) => {
+		issueWithinLimit: async (reset, sinceIso, maximum) => {
 			if (resets.filter((existing) => existing.userId === reset.userId && existing.createdAt > sinceIso).length >= maximum) return false;
-			for (const existing of resets) if (existing.userId === reset.userId && existing.usedAt === null) existing.usedAt = supersededAt;
 			resets.push(reset);
 			return true;
 		},
@@ -195,15 +194,13 @@ describe("PasswordResetUseCase.request", () => {
 		expect(harness.resets).toHaveLength(3);
 	});
 
-	it("makes an earlier link unusable when a new link is issued", async () => {
+	it("keeps an earlier link usable when a new link is issued", async () => {
 		const harness = createHarness();
 		await harness.useCase.request(activeUser.email);
 		const firstToken = tokenFromMail(harness.sent[0] as MailMessage);
 		await harness.useCase.request(activeUser.email);
-		const secondToken = tokenFromMail(harness.sent[1] as MailMessage);
 
-		expect(await errorCodeOf(harness.useCase.complete(firstToken, { password: newPassword }))).toBe("password_reset_used");
-		await expect(harness.useCase.complete(secondToken, { password: newPassword })).resolves.toBeUndefined();
+		await expect(harness.useCase.complete(firstToken, { password: newPassword })).resolves.toBeUndefined();
 	});
 
 	it("rejects instead of sending when the link origin or the sender is not configured", async () => {

@@ -29,26 +29,24 @@ export class D1PasswordResetRepository implements PasswordResetRepository {
 			: null;
 	}
 
-	async issueWithinLimit(reset: PasswordReset, supersededAt: string, sinceIso: string, maximum: number) {
-		const [inserted] = await this.database.batch([
-			this.database
-				.prepare(
-					"INSERT INTO password_resets (id,tenant_id,user_id,token_hash,expires_at,used_at,created_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM password_resets WHERE user_id=? AND created_at>?)<?",
-				)
-				.bind(reset.id, reset.tenantId, reset.userId, reset.tokenHash, reset.expiresAt, reset.usedAt, reset.createdAt, reset.userId, sinceIso, maximum),
-			this.database
-				.prepare("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL AND id<>? AND EXISTS (SELECT 1 FROM password_resets WHERE id=?)")
-				.bind(supersededAt, reset.userId, reset.id, reset.id),
-		]);
-		return inserted.meta.changes === 1;
+	async issueWithinLimit(reset: PasswordReset, sinceIso: string, maximum: number) {
+		const result = await this.database
+			.prepare(
+				"INSERT INTO password_resets (id,tenant_id,user_id,token_hash,expires_at,used_at,created_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM password_resets WHERE user_id=? AND created_at>?)<?",
+			)
+			.bind(reset.id, reset.tenantId, reset.userId, reset.tokenHash, reset.expiresAt, reset.usedAt, reset.createdAt, reset.userId, sinceIso, maximum)
+			.run();
+		return result.meta.changes === 1;
 	}
 
 	async complete(completion: PasswordResetCompletion) {
-		const { resetId, userId, passwordHash, usedAt, auditLog } = completion;
-		const claimed = "EXISTS (SELECT 1 FROM password_resets WHERE id=? AND used_at=?)";
-		const claimBinds = [resetId, usedAt];
+		const { resetId, userId, passwordHash, usedAt, claimId, auditLog } = completion;
+		const claimed = "EXISTS (SELECT 1 FROM password_resets WHERE id=? AND claim_id=?)";
+		const claimBinds = [resetId, claimId];
 		const result = await this.database.batch([
-			this.database.prepare("UPDATE password_resets SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>?").bind(usedAt, resetId, usedAt),
+			this.database
+				.prepare("UPDATE password_resets SET used_at=?, claim_id=? WHERE id=? AND used_at IS NULL AND expires_at>?")
+				.bind(usedAt, claimId, resetId, usedAt),
 			this.database.prepare(`UPDATE users SET password_hash=? WHERE id=? AND ${claimed}`).bind(passwordHash, userId, ...claimBinds),
 			this.database.prepare(`DELETE FROM sessions WHERE user_id=? AND ${claimed}`).bind(userId, ...claimBinds),
 			this.database.prepare(`UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL AND ${claimed}`).bind(usedAt, userId, ...claimBinds),
