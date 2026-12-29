@@ -264,7 +264,7 @@ export class BillingUseCase {
 	}
 
 	private requireAppUrl() {
-		if (this.publicAppUrl === null || this.publicAppUrl === "") throw new Error("PUBLIC_APP_URL is not configured");
+		if (this.publicAppUrl === null || this.publicAppUrl === "") throw new DomainError("billing_not_configured", [], { setting: "PUBLIC_APP_URL" });
 		return this.publicAppUrl;
 	}
 }
