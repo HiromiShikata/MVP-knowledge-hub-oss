@@ -92,13 +92,10 @@ export class TwoFactorUseCase {
 		if (existing?.enabledAt) throw new DomainError("two_factor_already_enabled");
 		if (!existing?.pendingSecretCiphertext) throw new DomainError("two_factor_enrollment_missing");
 		if (typeof input.code !== "string") throw new DomainError("invalid_input");
-		this.assertNotLocked(existing);
+		await this.reserveSecondFactorAttempt(current.user.id);
 		const secret = await this.secretCipher.decrypt(existing.pendingSecretCiphertext);
 		const matched = await matchTotp(secret, input.code, this.clock.now());
-		if (matched === null || !(await this.store.twoFactors.consumeTimeStep(current.user.id, matched))) {
-			await this.recordFailure(current.user.id);
-			throw new DomainError("invalid_second_factor_code");
-		}
+		if (matched === null || !(await this.store.twoFactors.consumeTimeStep(current.user.id, matched))) throw new DomainError("invalid_second_factor_code");
 		const codes = generateBackupCodes();
 		const now = this.clock.now().toISOString();
 		await this.store.twoFactors.save({
@@ -126,23 +123,21 @@ export class TwoFactorUseCase {
 		});
 		return { challengeToken: token, challengeExpiresAt: new Date(now.getTime() + secondFactorChallengeLifetimeSeconds * 1000).toISOString() };
 	}
-	private async recordFailure(userId: string) {
-		const lockedUntil = new Date(this.clock.now().getTime() + secondFactorLockSeconds * 1000).toISOString();
-		await this.store.twoFactors.incrementFailure(userId, maximumSecondFactorFailures, lockedUntil);
-	}
-	private assertNotLocked(factor: UserTwoFactor) {
-		if (factor.lockedUntil && Date.parse(factor.lockedUntil) > this.clock.now().getTime())
-			throw new DomainError("second_factor_locked", [], { lockedUntil: factor.lockedUntil });
+	private async reserveSecondFactorAttempt(userId: string) {
+		const now = this.clock.now();
+		const lockedUntil = new Date(now.getTime() + secondFactorLockSeconds * 1000).toISOString();
+		const reservation = await this.store.twoFactors.reserveAttempt(userId, now.toISOString(), maximumSecondFactorFailures, lockedUntil);
+		if (reservation.outcome === "locked") throw new DomainError("second_factor_locked", [], { lockedUntil: reservation.lockedUntil });
+		if (reservation.outcome === "no_factor") throw new DomainError("invalid_second_factor_code");
 	}
 	private async verifyCode(userId: string, code: string, factor: UserTwoFactor) {
-		this.assertNotLocked(factor);
+		await this.reserveSecondFactorAttempt(userId);
 		const now = this.clock.now();
 		if (factor.secretCiphertext) {
 			const step = await matchTotp(await this.secretCipher.decrypt(factor.secretCiphertext), code, now);
 			if (step !== null && (await this.store.twoFactors.consumeTimeStep(userId, step))) return true;
 		}
 		if (await this.store.backupCodes.consume(userId, await hashBackupCode(code), now.toISOString())) return true;
-		await this.recordFailure(userId);
 		throw new DomainError("invalid_second_factor_code");
 	}
 	async completeSecondFactorLogin(input: Input) {

@@ -28,8 +28,8 @@ describe("D1UserTwoFactorRepository.consumeTimeStep", () => {
 	});
 });
 
-describe("D1UserTwoFactorRepository.incrementFailure", () => {
-	it("gives each simultaneous failure its own count and locks on the fifth", async () => {
+describe("D1UserTwoFactorRepository.reserveAttempt", () => {
+	it("gives each simultaneous failure its own slot, locks on the fifth, and refuses every attempt while locked", async () => {
 		const userId = `two-factor-user-${crypto.randomUUID()}`;
 		await env.DB.prepare(
 			"INSERT INTO user_two_factors (user_id,secret_ciphertext,pending_secret_ciphertext,enabled_at,last_time_step,failed_attempt_count,locked_until) VALUES (?,?,?,?,?,?,?)",
@@ -37,11 +37,32 @@ describe("D1UserTwoFactorRepository.incrementFailure", () => {
 			.bind(userId, "ciphertext", null, "2026-12-28T00:00:00.000Z", null, 0, null)
 			.run();
 		const repository = new D1UserTwoFactorRepository(env.DB);
+		const now = "2026-12-28T00:00:00.000Z";
 		const lockedUntil = "2026-12-28T00:15:00.000Z";
-		const results = await Promise.all(Array.from({ length: 5 }, () => repository.incrementFailure(userId, 5, lockedUntil)));
-		expect(results.map((result) => result?.failedAttemptCount).sort((a, b) => (a ?? -1) - (b ?? -1))).toEqual([0, 1, 2, 3, 4]);
-		expect(results.filter((result) => result?.lockedUntil === lockedUntil)).toHaveLength(1);
+		const results = await Promise.all(Array.from({ length: 50 }, () => repository.reserveAttempt(userId, now, 5, lockedUntil)));
+		expect(results.filter((result) => result.outcome === "reserved")).toHaveLength(5);
+		expect(results.filter((result) => result.outcome === "locked")).toEqual(Array.from({ length: 45 }, () => ({ outcome: "locked", lockedUntil })));
 		expect(await repository.find(userId)).toMatchObject({ failedAttemptCount: 0, lockedUntil });
+		expect(await repository.reserveAttempt(userId, "2026-12-28T00:14:59.000Z", 5, lockedUntil)).toEqual({ outcome: "locked", lockedUntil });
+	});
+
+	it("opens a new set of slots once the lock has expired", async () => {
+		const userId = `two-factor-user-${crypto.randomUUID()}`;
+		await env.DB.prepare(
+			"INSERT INTO user_two_factors (user_id,secret_ciphertext,pending_secret_ciphertext,enabled_at,last_time_step,failed_attempt_count,locked_until) VALUES (?,?,?,?,?,?,?)",
+		)
+			.bind(userId, "ciphertext", null, "2026-12-28T00:00:00.000Z", null, 0, "2026-12-28T00:15:00.000Z")
+			.run();
+		const repository = new D1UserTwoFactorRepository(env.DB);
+		expect(await repository.reserveAttempt(userId, "2026-12-28T00:15:00.000Z", 5, "2026-12-28T00:30:00.000Z")).toEqual({ outcome: "reserved" });
+		expect(await repository.find(userId)).toMatchObject({ failedAttemptCount: 1, lockedUntil: "2026-12-28T00:15:00.000Z" });
+	});
+
+	it("reports no factor for a user without a two-factor record", async () => {
+		const repository = new D1UserTwoFactorRepository(env.DB);
+		expect(await repository.reserveAttempt(`missing-${crypto.randomUUID()}`, "2026-12-28T00:00:00.000Z", 5, "2026-12-28T00:15:00.000Z")).toEqual({
+			outcome: "no_factor",
+		});
 	});
 });
 
@@ -53,8 +74,9 @@ describe("D1 second factor failures under concurrency", () => {
 		)
 			.bind(userId, "encrypted:AAAAAAAAAAAAAAAAAAAAAAAA", null, "2026-12-28T00:00:00.000Z", null, 0, null)
 			.run();
+		const twoFactors = new D1UserTwoFactorRepository(env.DB);
 		const repositories = {
-			twoFactors: new D1UserTwoFactorRepository(env.DB),
+			twoFactors,
 			backupCodes: new D1UserBackupCodeRepository(env.DB),
 			secondFactorChallenges: new D1SecondFactorChallengeRepository(env.DB),
 			twoFactorPolicies: new D1TenantTwoFactorPolicyRepository(env.DB),
@@ -76,6 +98,6 @@ describe("D1 second factor failures under concurrency", () => {
 		expect(outcomes.filter((outcome) => outcome === "invalid_second_factor_code")).toHaveLength(5);
 		expect(outcomes.filter((outcome) => outcome === "second_factor_locked")).toHaveLength(45);
 		expect(evaluated).toBe(5);
-		expect(await repositories.twoFactors.find(userId)).toMatchObject({ lockedUntil: expect.any(String) });
+		expect(await twoFactors.find(userId)).toMatchObject({ lockedUntil: expect.any(String) });
 	});
 });

@@ -1,5 +1,5 @@
 import type { UserTwoFactor } from "../../domain/entity/UserTwoFactor";
-import type { UserTwoFactorRepository } from "../../domain/usecase/adapter-interface/UserTwoFactorRepository";
+import type { SecondFactorAttemptReservation, UserTwoFactorRepository } from "../../domain/usecase/adapter-interface/UserTwoFactorRepository";
 
 type UserTwoFactorRow = {
 	user_id: string;
@@ -41,14 +41,16 @@ export class D1UserTwoFactorRepository implements UserTwoFactorRepository {
 			.run();
 		return r.meta.changes === 1;
 	}
-	async incrementFailure(userId: string, maximumFailures: number, lockedUntil: string) {
-		const row = await this.database
+	async reserveAttempt(userId: string, now: string, maximumFailures: number, lockedUntil: string): Promise<SecondFactorAttemptReservation> {
+		const reserved = await this.database
 			.prepare(
-				"UPDATE user_two_factors SET failed_attempt_count=CASE WHEN failed_attempt_count+1>=? THEN 0 ELSE failed_attempt_count+1 END, locked_until=CASE WHEN failed_attempt_count+1>=? THEN ? ELSE locked_until END WHERE user_id=? RETURNING failed_attempt_count, locked_until",
+				"UPDATE user_two_factors SET failed_attempt_count=CASE WHEN failed_attempt_count+1>=? THEN 0 ELSE failed_attempt_count+1 END, locked_until=CASE WHEN failed_attempt_count+1>=? THEN ? ELSE locked_until END WHERE user_id=? AND (locked_until IS NULL OR locked_until<=?) RETURNING user_id",
 			)
-			.bind(maximumFailures, maximumFailures, lockedUntil, userId)
-			.first<{ failed_attempt_count: number; locked_until: string | null }>();
-		return row ? { failedAttemptCount: row.failed_attempt_count, lockedUntil: row.locked_until } : null;
+			.bind(maximumFailures, maximumFailures, lockedUntil, userId, now)
+			.first<{ user_id: string }>();
+		if (reserved) return { outcome: "reserved" };
+		const row = await this.database.prepare("SELECT locked_until FROM user_two_factors WHERE user_id=?").bind(userId).first<{ locked_until: string | null }>();
+		return row?.locked_until ? { outcome: "locked", lockedUntil: row.locked_until } : { outcome: "no_factor" };
 	}
 	async clearFailures(userId: string) {
 		await this.database.prepare("UPDATE user_two_factors SET failed_attempt_count=0, locked_until=NULL WHERE user_id=?").bind(userId).run();

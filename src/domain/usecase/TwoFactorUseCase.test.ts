@@ -82,8 +82,10 @@ const createRepositories = (twoFactor: UserTwoFactor | null = null, required = f
 				state.twoFactor.lastTimeStep = step;
 				return true;
 			},
-			incrementFailure: async (_userId: string, maximumFailures: number, lockedUntil: string) => {
-				if (!state.twoFactor) return null;
+			reserveAttempt: async (_userId: string, nowIso: string, maximumFailures: number, lockedUntil: string) => {
+				if (!state.twoFactor) return { outcome: "no_factor" as const };
+				if (state.twoFactor.lockedUntil && Date.parse(state.twoFactor.lockedUntil) > Date.parse(nowIso))
+					return { outcome: "locked" as const, lockedUntil: state.twoFactor.lockedUntil };
 				const next = state.twoFactor.failedAttemptCount + 1;
 				const locks = next >= maximumFailures;
 				state.twoFactor = {
@@ -91,7 +93,7 @@ const createRepositories = (twoFactor: UserTwoFactor | null = null, required = f
 					failedAttemptCount: locks ? 0 : next,
 					lockedUntil: locks ? lockedUntil : state.twoFactor.lockedUntil,
 				};
-				return { failedAttemptCount: state.twoFactor.failedAttemptCount, lockedUntil: state.twoFactor.lockedUntil };
+				return { outcome: "reserved" as const };
 			},
 			clearFailures: async () => {
 				if (state.twoFactor) state.twoFactor = { ...state.twoFactor, failedAttemptCount: 0, lockedUntil: null };
