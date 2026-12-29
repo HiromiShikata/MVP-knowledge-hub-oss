@@ -32,7 +32,7 @@ export class StripePaymentGateway implements PaymentGateway {
 			"subscription_data[metadata][tenant_id]": request.tenantId,
 			"subscription_data[metadata][plan_id]": request.planId,
 		});
-		return { url: requireUrl(await this.post("/v1/checkout/sessions", form, request.idempotencyKey)) };
+		return { url: requireUrl(await this.post("/v1/checkout/sessions", form, request.idempotencyKey, true)) };
 	}
 
 	async createCustomerPortalSession(request: PortalSessionRequest): Promise<{ url: string }> {
@@ -61,17 +61,23 @@ export class StripePaymentGateway implements PaymentGateway {
 		return { Authorization: `Bearer ${this.secretKey}`, "Stripe-Version": stripeApiVersion };
 	}
 
-	private async post(path: string, form: URLSearchParams, idempotencyKey: string): Promise<unknown> {
-		const response = await this.fetcher(`${stripeApiOrigin}${path}`, {
-			method: "POST",
-			headers: {
-				...this.headers(),
-				"Content-Type": "application/x-www-form-urlencoded",
-				"Idempotency-Key": idempotencyKey,
-			},
-			body: form.toString(),
-		});
-		if (!response.ok) throw new Error(`Stripe request failed: ${path} ${response.status}`);
-		return response.json();
+	private async post(path: string, form: URLSearchParams, idempotencyKey: string, retryConflict: boolean = false): Promise<unknown> {
+		const body = form.toString();
+		for (let attempt = 0; ; attempt += 1) {
+			const response = await this.fetcher(`${stripeApiOrigin}${path}`, {
+				method: "POST",
+				headers: {
+					...this.headers(),
+					"Content-Type": "application/x-www-form-urlencoded",
+					"Idempotency-Key": idempotencyKey,
+				},
+				body,
+			});
+			if (response.ok) return response.json();
+			if (!retryConflict || response.status !== 409 || attempt >= 3) {
+				throw new Error(`Stripe request failed: ${path} ${response.status}`);
+			}
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		}
 	}
 }
