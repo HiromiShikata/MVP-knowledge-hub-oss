@@ -7,11 +7,14 @@ import type { Input } from "../../../domain/usecase/input";
 import { OrganizationImportUseCase } from "../../../domain/usecase/OrganizationImportUseCase";
 import { OrganizationUseCase } from "../../../domain/usecase/OrganizationUseCase";
 import { RoleUseCase } from "../../../domain/usecase/RoleUseCase";
+import { TenantDataExportUseCase } from "../../../domain/usecase/TenantDataExportUseCase";
 import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
 import { TwoFactorUseCase } from "../../../domain/usecase/TwoFactorUseCase";
 import { UserImportUseCase } from "../../../domain/usecase/UserImportUseCase";
 import { UserUseCase } from "../../../domain/usecase/UserUseCase";
 import { WebCryptoAesGcmSecretCipher } from "../../crypto/WebCryptoAesGcmSecretCipher";
+import { tenantExportZipStream } from "../../export/tenantExportZip";
+import { D1TenantDataRepository } from "../../repository/D1TenantDataRepository";
 import { json, noContent, pageParameters } from "./http";
 import type { ApiEnvironment } from "./index";
 import { knowledgeRoutes } from "./knowledgeRoutes";
@@ -88,6 +91,21 @@ export const tenantRoutes: Route[] = [
 		},
 	],
 	["GET", /^summary$/, async ({ repositories, clock, tenant }) => json(await new TenantUseCase(repositories, clock).summary(tenant))],
+	[
+		"GET",
+		/^data-export$/,
+		async ({ repositories, clock, current, tenant, environment }) => {
+			const usecase = new TenantDataExportUseCase(new D1TenantDataRepository(environment.DB), repositories.auditLogs, clock);
+			return new Response(tenantExportZipStream(await usecase.start(current, tenant)), {
+				headers: {
+					"content-type": "application/zip",
+					"content-disposition": 'attachment; filename="tenant-data-export.zip"',
+					"cache-control": "no-store",
+					"x-content-type-options": "nosniff",
+				},
+			});
+		},
+	],
 	["GET", /^users$/, async ({ repositories, clock, current, tenant, url }) => paged(url, await new UserUseCase(repositories, clock).list(current, tenant))],
 	[
 		"POST",

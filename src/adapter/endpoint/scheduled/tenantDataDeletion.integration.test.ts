@@ -1,0 +1,43 @@
+import { env } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { createRecordingSendEmail } from "../../mail/sendEmail.testSupport";
+import { seedTenant } from "../../repository/tenantDataSeed.testSupport";
+import { handleScheduled } from "./index";
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+const tenantExists = async (tenantId: string) =>
+	(await env.DB.prepare("SELECT COUNT(*) AS count FROM tenants WHERE id = ?").bind(tenantId).first<{ count: number }>())?.count === 1;
+
+describe("the daily tenant data deletion job", () => {
+	it("deletes the tenant 91 days after its contract ended, keeps the tenant at 89 days, and mails the operator", async () => {
+		await seedTenant(env.DB, "tenant-job-91", { status: "ended", endedAt: daysAgo(91) });
+		await seedTenant(env.DB, "tenant-job-89", { status: "ended", endedAt: daysAgo(89) });
+		const recording = createRecordingSendEmail();
+
+		await handleScheduled({
+			DB: env.DB,
+			EMAIL: recording.binding,
+			MAIL_SENDER_ADDRESS: "sender@example.test",
+			OPERATOR_EMAIL_ADDRESS: "ops@example.test",
+		});
+
+		expect(await tenantExists("tenant-job-91")).toBe(false);
+		expect(await tenantExists("tenant-job-89")).toBe(true);
+		const notices = recording.messages.filter((message) => message.text.includes("tenant-job-91"));
+		expect(notices).toHaveLength(1);
+		expect(notices[0].to).toBe("ops@example.test");
+		expect(notices[0].text).toContain("users: 2");
+		const record = await env.DB.prepare("SELECT notified_at FROM tenant_data_deletions WHERE tenant_id = ?")
+			.bind("tenant-job-91")
+			.first<{ notified_at: string | null }>();
+		expect(record?.notified_at).not.toBeNull();
+	});
+
+	it("deletes nothing when the operator address is not configured", async () => {
+		await seedTenant(env.DB, "tenant-job-unconfigured", { status: "ended", endedAt: daysAgo(120) });
+
+		await expect(handleScheduled({ DB: env.DB })).resolves.toBeUndefined();
+
+		expect(await tenantExists("tenant-job-unconfigured")).toBe(true);
+	});
+});

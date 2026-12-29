@@ -75,7 +75,8 @@ export type AuditAction =
 	| "two_factor.enabled"
 	| "two_factor.disabled"
 	| "two_factor.reset"
-	| "two_factor_policy.updated";
+	| "two_factor_policy.updated"
+	| "tenant.data_exported";
 export type AuditLogResponse = { id: string; createdAt: string; actorName: string; action: AuditAction; targetType: string; targetLabel: string };
 export type SummaryResponse = { activeUserCount: number; invitedUserCount: number; roleCount: number };
 export type ImportRowError = { line: number; code: string };
