@@ -168,4 +168,20 @@ describe("sign-up REST endpoints", () => {
 		const forbidden = await run(jsonRequest("/api/sign-up-settings", "PUT", { isOpen: false }, sessionCookie(ordinary.response)), recording);
 		expect(forbidden.status).toBe(403);
 	});
+
+	it("builds the confirmation link from PUBLIC_APP_URL", async () => {
+		const recording = createRecordingSendEmail();
+		await setSignUpOpen(true, recording);
+		const ctx = createExecutionContext();
+		const response = await handleApiRequest(
+			jsonRequest("/api/sign-ups", "POST", signUpBody(uniqueEmail())),
+			{ DB: env.DB, EMAIL: recording.binding, MAIL_SENDER_ADDRESS: "sender@example.com", PUBLIC_APP_URL: "https://app.example.com" },
+			ctx,
+		);
+		await waitOnExecutionContext(ctx);
+
+		expect(response.status).toBe(202);
+		expect(recording.messages).toHaveLength(1);
+		expect(recording.messages[0]?.text).toContain("https://app.example.com/sign-up/confirm/");
+	});
 });
