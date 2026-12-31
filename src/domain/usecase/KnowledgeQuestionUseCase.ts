@@ -10,8 +10,10 @@ import {
 	minimumEvidenceCoverage,
 	type SearchTerms,
 } from "../policy/knowledgeSearch";
+import { type QuestionQuotaPeriod, questionQuotaPeriodOf } from "../policy/questionQuota";
 import { isWithinScope, requirePermission } from "./accessControl";
 import type { AnswerGenerator } from "./adapter-interface/AnswerGenerator";
+import type { BillingRepository } from "./adapter-interface/BillingRepository";
 import type { Clock } from "./adapter-interface/Clock";
 import type { KnowledgeCitationRecord, KnowledgeSearchHit } from "./adapter-interface/KnowledgeRepository";
 import type { Repositories } from "./adapter-interface/Repositories";
@@ -21,6 +23,8 @@ import type { Input } from "./input";
 import { visibleOrganizationIds } from "./KnowledgeSourceUseCase";
 
 export type KnowledgeCitationResponse = { number: number; sourceId: string; url: string; title: string; versionNumber: number };
+
+export type KnowledgeQuotaResponse = { limit: number | null; used: number; remaining: number | null; resetAt: string | null };
 
 export type KnowledgeAnswerResponse = {
 	id: string;
@@ -59,33 +63,79 @@ export class KnowledgeQuestionUseCase {
 		private readonly repositories: Repositories,
 		private readonly clock: Clock,
 		private readonly answers: AnswerGenerator | null,
+		private readonly billing: BillingRepository,
 	) {}
+
+	async quota(current: CurrentUser, tenant: Tenant): Promise<KnowledgeQuotaResponse> {
+		requirePermission(current, tenant, "knowledge.read");
+		const plan = await this.currentPlanQuota(tenant);
+		if (!plan) return { limit: null, used: 0, remaining: null, resetAt: null };
+		const used = await this.repositories.knowledge.countQuestionQuota(tenant.id, plan.period);
+		return { limit: plan.limit, used, remaining: Math.max(plan.limit - used, 0), resetAt: plan.period.endsAt };
+	}
 
 	async ask(current: CurrentUser, tenant: Tenant, input: Input): Promise<KnowledgeAnswerResponse> {
 		requirePermission(current, tenant, "knowledge.read");
 		const question = requireQuestion(input.question);
-		const terms = buildSearchTerms(question);
-		const hits = await this.repositories.knowledge.searchCurrentVersions({
-			tenantId: tenant.id,
-			organizationIds: visibleOrganizationIds(current.actor),
-			matchQuery: terms.matchQuery,
-			likeTerms: terms.likeTerms,
-			limit: maximumSearchCandidates,
-		});
-		const evidence = selectEvidence(terms, hits);
-		if (evidence.length === 0) return this.record(current, tenant, question, "no_evidence", null, []);
-		if (!this.answers) throw new DomainError("answer_unavailable");
-		const documents: AnswerEvidence[] = evidence.map((hit, index) => ({
-			number: index + 1,
-			title: hit.title,
-			versionNumber: hit.versionNumber,
-			body: hit.body,
-		}));
-		const raw = await this.answers.generate({ question, documents });
-		const parsed = parseCitedAnswer(raw, documents.length);
-		if (!parsed) return this.record(current, tenant, question, "no_evidence", null, []);
-		const records = parsed.citationNumbers.map((number) => ({ number, hit: evidence[number - 1] }));
-		return this.record(current, tenant, question, "answered", parsed.answer, records);
+		const reservation = await this.reserveQuestion(tenant);
+		let counted = false;
+		try {
+			const terms = buildSearchTerms(question);
+			const hits = await this.repositories.knowledge.searchCurrentVersions({
+				tenantId: tenant.id,
+				organizationIds: visibleOrganizationIds(current.actor),
+				matchQuery: terms.matchQuery,
+				likeTerms: terms.likeTerms,
+				limit: maximumSearchCandidates,
+			});
+			const evidence = selectEvidence(terms, hits);
+			if (evidence.length === 0) {
+				const response = await this.record(current, tenant, question, "no_evidence", null, []);
+				counted = true;
+				return response;
+			}
+			if (!this.answers) throw new DomainError("answer_unavailable");
+			const documents: AnswerEvidence[] = evidence.map((hit, index) => ({
+				number: index + 1,
+				title: hit.title,
+				versionNumber: hit.versionNumber,
+				body: hit.body,
+			}));
+			const raw = await this.answers.generate({ question, documents });
+			counted = true;
+			const parsed = parseCitedAnswer(raw, documents.length);
+			if (!parsed) return this.record(current, tenant, question, "no_evidence", null, []);
+			const records = parsed.citationNumbers.map((number) => ({ number, hit: evidence[number - 1] }));
+			return this.record(current, tenant, question, "answered", parsed.answer, records);
+		} finally {
+			if (reservation && !counted) await this.repositories.knowledge.releaseQuestionQuota(reservation.id);
+		}
+	}
+
+	private async currentPlanQuota(tenant: Tenant): Promise<{ limit: number; period: QuestionQuotaPeriod } | null> {
+		const subscription = await this.billing.findLiveSubscriptionByTenant(tenant.id);
+		if (!subscription) return null;
+		const plan = await this.billing.findPlanById(subscription.planId);
+		if (!plan) throw new DomainError("not_found");
+		return {
+			limit: plan.questionLimitPerMonth,
+			period: questionQuotaPeriodOf(subscription.currentPeriodEnd, this.clock.now().toISOString()),
+		};
+	}
+
+	private async reserveQuestion(tenant: Tenant): Promise<{ id: string } | null> {
+		const plan = await this.currentPlanQuota(tenant);
+		if (!plan) return null;
+		const reservation = { id: crypto.randomUUID(), tenantId: tenant.id, countedAt: this.clock.now().toISOString() };
+		const reserved = await this.repositories.knowledge.reserveQuestionQuota(reservation, plan.period, plan.limit);
+		if (!reserved)
+			throw new DomainError("question_limit_reached", [], {
+				limit: plan.limit,
+				used: plan.limit,
+				remaining: 0,
+				resetAt: plan.period.endsAt,
+			});
+		return reservation;
 	}
 
 	async history(current: CurrentUser, tenant: Tenant, limit: number, offset: number): Promise<{ items: KnowledgeHistoryItem[]; total: number }> {

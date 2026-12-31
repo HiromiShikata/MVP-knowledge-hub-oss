@@ -16,6 +16,7 @@ export const tenantOwnedTables = [
 	"knowledge_document_versions",
 	"knowledge_questions",
 	"knowledge_answer_citations",
+	"question_quota_entries",
 	"knowledge_document_search",
 	"knowledge_document_search_data",
 	"knowledge_document_search_idx",

@@ -6,6 +6,7 @@ import type {
 	KnowledgeSource,
 } from "../../domain/entity/Knowledge";
 import { escapeLikePattern } from "../../domain/policy/knowledgeSearch";
+import type { QuestionQuotaPeriod } from "../../domain/policy/questionQuota";
 import type {
 	KnowledgeCitationRecord,
 	KnowledgeQuestionRecord,
@@ -322,6 +323,28 @@ export class D1KnowledgeRepository implements KnowledgeRepository {
 				),
 		}));
 		return { items, total: count?.total ?? 0 };
+	}
+
+	async reserveQuestionQuota(entry: { id: string; tenantId: string; countedAt: string }, period: QuestionQuotaPeriod, limit: number) {
+		const result = await this.database
+			.prepare(
+				`INSERT INTO question_quota_entries (id, tenant_id, counted_at) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM question_quota_entries WHERE tenant_id = ? AND counted_at >= ? AND counted_at < ?) < ?`,
+			)
+			.bind(entry.id, entry.tenantId, entry.countedAt, entry.tenantId, period.startsAt, period.endsAt, limit)
+			.run();
+		return result.meta.changes === 1;
+	}
+
+	async releaseQuestionQuota(id: string) {
+		await this.database.prepare("DELETE FROM question_quota_entries WHERE id = ?").bind(id).run();
+	}
+
+	async countQuestionQuota(tenantId: string, period: QuestionQuotaPeriod) {
+		const row = await this.database
+			.prepare("SELECT COUNT(*) total FROM question_quota_entries WHERE tenant_id = ? AND counted_at >= ? AND counted_at < ?")
+			.bind(tenantId, period.startsAt, period.endsAt)
+			.first<{ total: number }>();
+		return row?.total ?? 0;
 	}
 
 	private versionStatements(version: KnowledgeDocumentVersion) {

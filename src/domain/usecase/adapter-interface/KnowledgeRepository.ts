@@ -1,4 +1,5 @@
 import type { KnowledgeAnswerCitation, KnowledgeDocumentVersion, KnowledgeQuestion, KnowledgeSource } from "../../entity/Knowledge";
+import type { QuestionQuotaPeriod } from "../../policy/questionQuota";
 
 export type KnowledgeSourceListItem = {
 	id: string;
@@ -61,4 +62,7 @@ export interface KnowledgeRepository {
 	}): Promise<KnowledgeSearchHit[]>;
 	insertQuestion(question: KnowledgeQuestion, citations: KnowledgeAnswerCitation[]): Promise<void>;
 	listQuestionsByUser(tenantId: string, userId: string, limit: number, offset: number): Promise<{ items: KnowledgeQuestionRecord[]; total: number }>;
+	reserveQuestionQuota(entry: { id: string; tenantId: string; countedAt: string }, period: QuestionQuotaPeriod, limit: number): Promise<boolean>;
+	releaseQuestionQuota(id: string): Promise<void>;
+	countQuestionQuota(tenantId: string, period: QuestionQuotaPeriod): Promise<number>;
 }

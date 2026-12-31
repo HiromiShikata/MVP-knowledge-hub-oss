@@ -28,6 +28,7 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	knowledge_fetch_failed: 502,
 	source_taken: 409,
 	answer_unavailable: 503,
+	question_limit_reached: 429,
 	payment_required: 402,
 	already_subscribed: 409,
 	subscription_not_found: 404,

@@ -2,13 +2,19 @@ import { KnowledgeQuestionUseCase } from "../../../domain/usecase/KnowledgeQuest
 import { KnowledgeSourceUseCase } from "../../../domain/usecase/KnowledgeSourceUseCase";
 import { WorkersAiAnswerGenerator } from "../../answer/WorkersAiAnswerGenerator";
 import { CloudflareWebPageFetcher } from "../../fetch/CloudflareWebPageFetcher";
+import { D1BillingRepository } from "../../repository/D1BillingRepository";
 import { json, pageParameters } from "./http";
 import type { TenantRoute } from "./tenantRoutes";
 
 const sources = (request: Parameters<TenantRoute[2]>[0]) => new KnowledgeSourceUseCase(request.repositories, request.clock, new CloudflareWebPageFetcher());
 
 const questions = (request: Parameters<TenantRoute[2]>[0]) =>
-	new KnowledgeQuestionUseCase(request.repositories, request.clock, request.environment.AI ? new WorkersAiAnswerGenerator(request.environment.AI) : null);
+	new KnowledgeQuestionUseCase(
+		request.repositories,
+		request.clock,
+		request.environment.AI ? new WorkersAiAnswerGenerator(request.environment.AI) : null,
+		new D1BillingRepository(request.environment.DB),
+	);
 
 export const knowledgeRoutes: TenantRoute[] = [
 	[
@@ -43,4 +49,5 @@ export const knowledgeRoutes: TenantRoute[] = [
 		},
 	],
 	["POST", /^knowledge-questions$/, async (request) => json(await questions(request).ask(request.current, request.tenant, request.input), 201)],
+	["GET", /^knowledge-questions\/quota$/, async (request) => json(await questions(request).quota(request.current, request.tenant))],
 ];

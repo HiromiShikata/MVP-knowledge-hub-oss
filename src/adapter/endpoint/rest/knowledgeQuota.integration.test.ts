@@ -50,8 +50,8 @@ describe("knowledge question quota endpoints", () => {
 	it("reports no limit for a tenant without a live subscription", async () => {
 		const owner = await login("free-owner@example.com", password);
 		const response = await SELF.fetch(jsonRequest(`${freeTenant}/knowledge-questions/quota`, "GET", undefined, owner.cookie as string));
-		expect(response.status).toBe(200);
-		expect(await responseJson(response)).toEqual({ limit: null, used: 0, remaining: null, resetAt: null });
+		expect(response.status).toBe(env.PAID_ACCESS_GATE === "enabled" ? 402 : 200);
+		if (env.PAID_ACCESS_GATE !== "enabled") expect(await responseJson(response)).toEqual({ limit: null, used: 0, remaining: null, resetAt: null });
 	});
 
 	it("answers 429 question_limit_reached once the single question of the period has been used", async () => {
