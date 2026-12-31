@@ -57,18 +57,18 @@ export const AppLayout = ({ productName, tenantName, userName, isOwner, navigati
 	const [menuOpen, setMenuOpen] = useState(false);
 	return (
 		<div className="grid min-h-dvh grid-rows-[56px_1fr] bg-white text-ink-900">
-			<header className="flex items-center justify-between gap-4 border-b border-line px-4">
-				<div className="flex min-w-0 items-center gap-3">
+			<header className="flex items-center justify-between gap-2 border-b border-line px-4 min-[821px]:gap-4">
+				<div className="flex min-w-0 items-center gap-2 min-[821px]:gap-3">
 					<Button variant="secondary" size="sm" className="min-[821px]:hidden" aria-label="メニュー" onClick={() => setMenuOpen(true)}>
 						<Menu aria-hidden="true" />
 					</Button>
-					<span className="flex items-center gap-2 font-heading text-xl font-medium">
+					<span className="flex shrink-0 items-center gap-2 whitespace-nowrap font-heading text-lg font-medium min-[821px]:text-xl">
 						<BookOpen aria-hidden="true" className="size-6" />
 						{productName}
 					</span>
 					{tenantName ? <span className="hidden truncate text-[13px] text-grey-600 min-[821px]:inline">{tenantName}</span> : null}
 				</div>
-				<div className="flex shrink-0 items-center gap-3">
+				<div className="flex shrink-0 items-center gap-2 min-[821px]:gap-3">
 					{isOwner ? <Badge variant="outline">Owner</Badge> : null}
 					<span className="hidden text-[15px] font-bold min-[821px]:inline">{userName}</span>
 					<Button variant="text" size="sm" onClick={onLogout}>
