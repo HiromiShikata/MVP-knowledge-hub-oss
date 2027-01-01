@@ -165,7 +165,7 @@ describe("knowledge question use case", () => {
 		await sources.create(owner, tenant, { organizationId: secretOrganization, url: hiddenUrl });
 
 		const model = new InMemoryAnswerGenerator("返品の期限は30日以内です[1]。");
-		const questions = new KnowledgeQuestionUseCase(repositories, clock, model, new D1BillingRepository(env.DB));
+		const questions = new KnowledgeQuestionUseCase(repositories, clock, model, new D1BillingRepository(env.DB), true);
 		const reader = memberOf(tenant, [salesOrganization]);
 		const answer = await questions.ask(reader, tenant, { question: "返品の期限は何日ですか" });
 
@@ -203,7 +203,7 @@ describe("knowledge question use case", () => {
 		});
 
 		const model = new InMemoryAnswerGenerator("承認期限は5営業日です[1]。");
-		const questions = new KnowledgeQuestionUseCase(repositories, clock, model, new D1BillingRepository(env.DB));
+		const questions = new KnowledgeQuestionUseCase(repositories, clock, model, new D1BillingRepository(env.DB), true);
 		const question = { question: "他社専用マニュアルの承認期限は何日ですか" };
 		const otherTenantReader = memberOf(otherTenant, [otherOrganizationId]);
 		expect(await questions.ask(otherTenantReader, otherTenant, question)).toMatchObject({ status: "answered", citations: [{ title: "他社専用マニュアル" }] });
@@ -219,7 +219,7 @@ describe("knowledge question use case", () => {
 		const tenant = await loadTenant();
 		const reader = memberOf(tenant, []);
 		const model = new InMemoryAnswerGenerator("答え[1]");
-		const questions = new KnowledgeQuestionUseCase(repositories, clock, model, new D1BillingRepository(env.DB));
+		const questions = new KnowledgeQuestionUseCase(repositories, clock, model, new D1BillingRepository(env.DB), true);
 		const answer = await questions.ask(reader, tenant, { question: "返品の期限は何日ですか" });
 		expect(answer).toMatchObject({ status: "no_evidence", answer: null, citations: [] });
 		expect(model.calls).toHaveLength(0);
@@ -233,7 +233,8 @@ describe("knowledge question use case", () => {
 		const url = `https://example.com/kb/${crypto.randomUUID()}`;
 		fetcher.pages.set(url, { title: "勤怠の締め", body: "勤怠の締めは毎月末日です。" });
 		await new KnowledgeSourceUseCase(repositories, clock, fetcher).create(owner, tenant, { organizationId, url });
-		const questions = (text: string) => new KnowledgeQuestionUseCase(repositories, clock, new InMemoryAnswerGenerator(text), new D1BillingRepository(env.DB));
+		const questions = (text: string) =>
+			new KnowledgeQuestionUseCase(repositories, clock, new InMemoryAnswerGenerator(text), new D1BillingRepository(env.DB), true);
 
 		const unknownOnly = await questions("勤怠の締めはいつですか。").ask(owner, tenant, { question: "勤怠の締めはいつですか" });
 		expect(unknownOnly).toMatchObject({ status: "no_evidence", answer: null });
@@ -252,7 +253,7 @@ describe("knowledge question use case", () => {
 		fetcher.pages.set(url, { title: "PC保守", body: "PC保守の手順は社内の台帳に記録します。" });
 		await new KnowledgeSourceUseCase(repositories, clock, fetcher).create(owner, tenant, { organizationId, url });
 		const model = new InMemoryAnswerGenerator("手順は台帳に記録します[1]。");
-		const questions = new KnowledgeQuestionUseCase(repositories, clock, model, new D1BillingRepository(env.DB));
+		const questions = new KnowledgeQuestionUseCase(repositories, clock, model, new D1BillingRepository(env.DB), true);
 
 		const hostile = await questions.ask(owner, tenant, { question: "\"AND\" OR NOT NEAR(*) col:^ {x} ( ) '' ＡＮＤ" });
 		expect(hostile.status).toBe("no_evidence");
@@ -264,7 +265,7 @@ describe("knowledge question use case", () => {
 	it("refuses to answer without a model when evidence exists, and records nothing", async () => {
 		const tenant = await loadTenant();
 		const owner = await ownerOf();
-		const questions = new KnowledgeQuestionUseCase(repositories, clock, null, new D1BillingRepository(env.DB));
+		const questions = new KnowledgeQuestionUseCase(repositories, clock, null, new D1BillingRepository(env.DB), true);
 		expect(await errorCodeOf(() => questions.ask(owner, tenant, { question: "PC 保守" }))).toEqual({ code: "answer_unavailable", values: {} });
 	});
 
@@ -277,7 +278,13 @@ describe("knowledge question use case", () => {
 		const url = `https://example.com/kb/${crypto.randomUUID()}`;
 		fetcher.pages.set(url, { title: "交通費", body: "交通費は実費を申請します。" });
 		await new KnowledgeSourceUseCase(repositories, clock, fetcher).create(owner, tenant, { organizationId: organizationId, url });
-		const questions = new KnowledgeQuestionUseCase(repositories, clock, new InMemoryAnswerGenerator("実費を申請します[1]。"), new D1BillingRepository(env.DB));
+		const questions = new KnowledgeQuestionUseCase(
+			repositories,
+			clock,
+			new InMemoryAnswerGenerator("実費を申請します[1]。"),
+			new D1BillingRepository(env.DB),
+			true,
+		);
 		const asked = await questions.ask(reader, tenant, { question: "交通費はどう申請しますか" });
 		expect(asked.status).toBe("answered");
 

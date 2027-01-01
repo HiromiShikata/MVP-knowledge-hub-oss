@@ -112,6 +112,8 @@ const createFakes = (
 		).length;
 	const knowledge: KnowledgeRepository = {
 		listSources: async () => ({ items: [], total: 0 }),
+		findSourceDetail: async () => null,
+		listVersions: async () => ({ items: [], total: 0 }),
 		findSource: async () => null,
 		findSourceByOrganizationAndUrl: async () => null,
 		findCurrentVersion: async () => null,

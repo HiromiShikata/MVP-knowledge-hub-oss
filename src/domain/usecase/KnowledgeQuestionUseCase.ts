@@ -64,6 +64,7 @@ export class KnowledgeQuestionUseCase {
 		private readonly clock: Clock,
 		private readonly answers: AnswerGenerator | null,
 		private readonly billing: BillingRepository,
+		private readonly questionLimitEnabled: boolean,
 	) {}
 
 	async quota(current: CurrentUser, tenant: Tenant): Promise<KnowledgeQuotaResponse> {
@@ -113,6 +114,7 @@ export class KnowledgeQuestionUseCase {
 	}
 
 	private async currentPlanQuota(tenant: Tenant): Promise<{ limit: number; period: QuestionQuotaPeriod } | null> {
+		if (!this.questionLimitEnabled) return null;
 		const subscription = await this.billing.findLiveSubscriptionByTenant(tenant.id);
 		if (!subscription) return null;
 		const plan = await this.billing.findPlanById(subscription.planId);

@@ -1,3 +1,4 @@
+import { isPaidAccessGateEnabled } from "../../../domain/policy/billingPolicy";
 import { KnowledgeQuestionUseCase } from "../../../domain/usecase/KnowledgeQuestionUseCase";
 import { KnowledgeSourceUseCase } from "../../../domain/usecase/KnowledgeSourceUseCase";
 import { WorkersAiAnswerGenerator } from "../../answer/WorkersAiAnswerGenerator";
@@ -14,6 +15,7 @@ const questions = (request: Parameters<TenantRoute[2]>[0]) =>
 		request.clock,
 		request.environment.AI ? new WorkersAiAnswerGenerator(request.environment.AI) : null,
 		new D1BillingRepository(request.environment.DB),
+		isPaidAccessGateEnabled(request.environment.PAID_ACCESS_GATE ?? null),
 	);
 
 export const knowledgeRoutes: TenantRoute[] = [
