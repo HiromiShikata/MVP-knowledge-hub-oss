@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import { runDeployCli } from "./deployCli.ts";
 
 const captureIo = () => {
@@ -53,6 +56,59 @@ describe("runDeployCli deploy", () => {
 		expect(await runDeployCli(["deploy"], { GITHUB_SHA: "0123456789abcdef0123456789abcdef01234567" }, io)).toBe(1);
 		expect(output.stderr).toContain("CLOUDFLARE_API_TOKEN");
 		expect(output.stdout).toBe("");
+	});
+});
+
+describe("runDeployCli deploy order", () => {
+	const environment = {
+		CLOUDFLARE_API_TOKEN: "placeholder-api-token",
+		CLOUDFLARE_ACCOUNT_ID: "placeholder-account-id",
+		WORKER_NAME: "placeholder-worker",
+		D1_DATABASE_NAME: "placeholder-database",
+		D1_DATABASE_ID: "placeholder-database-id",
+		PUBLIC_APP_URL: "https://example.com",
+		WORKER_HEALTH_URL: "https://example.com/api/health",
+		MAIL_SENDER_ADDRESS: "sender@example.com",
+		OPERATOR_EMAIL_ADDRESS: "operator@example.com",
+		GITHUB_SHA: "0123456789abcdef0123456789abcdef01234567",
+		SECRET_ENCRYPTION_KEY: "example-secret",
+	};
+	let temporaryDirectory: string;
+
+	afterEach(() => {
+		rmSync(temporaryDirectory, { force: true, recursive: true });
+	});
+
+	it.each([
+		{ name: "deploy fails after the secret is written", statuses: [0, 0, 1], expectedCalls: 3 },
+		{ name: "secret put fails", statuses: [0, 1], expectedCalls: 2 },
+		{ name: "migrate fails", statuses: [1], expectedCalls: 1 },
+	])("enforces the deployment command order for $name", async ({ statuses, expectedCalls }) => {
+		temporaryDirectory = mkdtempSync(join(tmpdir(), "deploy-order-"));
+		const calls: { command: string; args: string[]; input: string | undefined }[] = [];
+		const scriptedStatuses = [...statuses];
+		const { io } = captureIo();
+		const dependencies = {
+			generatedConfigPath: join(temporaryDirectory, "wrangler.toml"),
+			run: (command: string, args: string[], input: string | undefined) => {
+				calls.push({ command, args, input });
+				return scriptedStatuses.shift() ?? 1;
+			},
+		};
+
+		const exitCode = await runDeployCli(["deploy"], environment, io, dependencies);
+
+		expect(exitCode).toBe(1);
+		expect(calls).toHaveLength(expectedCalls);
+		expect(calls[0]?.args).toContain("d1");
+		if (statuses.length > 1) {
+			expect(calls[1]?.args).toContain("secret");
+			expect(calls[1]?.args).toContain("SECRET_ENCRYPTION_KEY");
+			expect(calls[1]?.input).toBe(environment.SECRET_ENCRYPTION_KEY);
+		}
+		if (statuses.length === 3) {
+			expect(calls[2]?.args).toContain("deploy");
+		}
 	});
 });
 
