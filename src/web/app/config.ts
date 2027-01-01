@@ -1,5 +1,3 @@
-/// <reference types="vite/client" />
-
 export type WebConfig = { operatorName: string | undefined; termsUrl: string | undefined };
 
 export const webConfig: WebConfig = {
