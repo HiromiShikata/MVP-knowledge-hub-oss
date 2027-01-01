@@ -15,6 +15,8 @@ const deletedTables = tenantDeletionOrder.flatMap((table) => {
 	return policy.scope === null ? [] : [{ table, scope: policy.scope }];
 });
 
+const noLiveSubscriptionSql = "NOT EXISTS (SELECT 1 FROM subscriptions WHERE tenant_id = ? AND status IN ('active', 'payment_failed'))";
+
 const exportPageSize = 500;
 
 export class D1TenantDataRepository implements TenantDataRepository {
@@ -40,21 +42,25 @@ export class D1TenantDataRepository implements TenantDataRepository {
 		return results.map((row) => ({ tenantId: row.tenant_id, latestEndedAt: row.latest_ended_at, hasLiveSubscription: row.has_live === 1 }));
 	}
 
-	async deleteTenantData(tenantId: string, deletedAt: string): Promise<DeletionCounts> {
+	async deleteTenantData(tenantId: string, deletedAt: string): Promise<DeletionCounts | null> {
 		const countSql = deletedTables.map(({ table, scope }) => `'${table}', (SELECT COUNT(*) FROM ${table} WHERE ${scopeSql[scope]})`).join(", ");
 		const countBindings = deletedTables.map(() => tenantId);
 		const statements = [
 			this.database
-				.prepare(`INSERT INTO tenant_data_deletions (tenant_id, deleted_at, counts_json, notified_at) VALUES (?, ?, json_object(${countSql}), NULL)`)
-				.bind(tenantId, deletedAt, ...countBindings),
-			...deletedTables.map(({ table, scope }) => this.database.prepare(`DELETE FROM ${table} WHERE ${scopeSql[scope]}`).bind(tenantId)),
+				.prepare(
+					`INSERT INTO tenant_data_deletions (tenant_id, deleted_at, counts_json, notified_at) SELECT ?, ?, json_object(${countSql}), NULL WHERE ${noLiveSubscriptionSql}`,
+				)
+				.bind(tenantId, deletedAt, ...countBindings, tenantId),
+			...deletedTables.map(({ table, scope }) =>
+				this.database.prepare(`DELETE FROM ${table} WHERE ${scopeSql[scope]} AND ${noLiveSubscriptionSql}`).bind(tenantId, tenantId),
+			),
 		];
 		await this.database.batch(statements);
 		const record = await this.database
 			.prepare("SELECT counts_json FROM tenant_data_deletions WHERE tenant_id = ?")
 			.bind(tenantId)
 			.first<{ counts_json: string }>();
-		return JSON.parse(record?.counts_json ?? "{}") as DeletionCounts;
+		return record ? (JSON.parse(record.counts_json) as DeletionCounts) : null;
 	}
 
 	async listUndeliveredDeletions(): Promise<TenantDeletionRecord[]> {

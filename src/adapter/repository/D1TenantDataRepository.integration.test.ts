@@ -39,7 +39,7 @@ describe("D1TenantDataRepository", () => {
 		const before = await countsOf("tenant-del-b");
 
 		const deletedAt = new Date().toISOString();
-		const counts = await repository.deleteTenantData("tenant-del-a", deletedAt);
+		const counts = (await repository.deleteTenantData("tenant-del-a", deletedAt)) ?? {};
 
 		expect(counts).toEqual(seededRowCounts(true));
 		expect(await countsOf("tenant-del-a")).toEqual(Object.fromEntries(Object.keys(counts).map((table) => [table, 0])));
@@ -71,6 +71,31 @@ describe("D1TenantDataRepository", () => {
 		await env.DB.exec("DROP TRIGGER fail_tenant_delete");
 		await repository.deleteTenantData("tenant-rollback", new Date().toISOString());
 		expect(await countsOf("tenant-rollback")).toEqual(Object.fromEntries(Object.keys(before).map((table) => [table, 0])));
+	});
+
+	it("deletes nothing when the tenant got a live subscription after it was listed as due", async () => {
+		await seedTenant(env.DB, "tenant-late-live", { status: "ended", endedAt: daysAgo(100) });
+		await env.DB.prepare(
+			"INSERT INTO subscriptions (stripe_subscription_id,tenant_id,plan_id,stripe_customer_id,status,cancel_at_period_end,current_period_end,ended_at,last_event_created,created_at,updated_at) VALUES (?,?,?,?,'active',0,?,NULL,0,?,?)",
+		)
+			.bind(
+				"sub_tenant-late-live_active",
+				"tenant-late-live",
+				"plan-test",
+				"cus_tenant-late-live",
+				"2099-01-01T00:00:00.000Z",
+				"2026-12-01T00:00:00.000Z",
+				"2026-12-01T00:00:00.000Z",
+			)
+			.run();
+		const before = await countsOf("tenant-late-live");
+
+		expect(await repository.deleteTenantData("tenant-late-live", new Date().toISOString())).toBeNull();
+
+		expect(await countsOf("tenant-late-live")).toEqual(before);
+		expect(
+			await env.DB.prepare("SELECT COUNT(*) AS count FROM tenant_data_deletions WHERE tenant_id = ?").bind("tenant-late-live").first<{ count: number }>(),
+		).toEqual({ count: 0 });
 	});
 
 	it("lists each tenant's latest ended period and whether a live contract exists", async () => {

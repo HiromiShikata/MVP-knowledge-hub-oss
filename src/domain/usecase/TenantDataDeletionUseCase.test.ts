@@ -14,6 +14,7 @@ class FakeTenantDataRepository implements TenantDataRepository {
 	states: ContractState[] = [];
 	deletedTenantIds: string[] = [];
 	failDeletionsFor = new Set<string>();
+	liveAfterListing = new Set<string>();
 	undelivered = new Map<string, TenantDeletionRecord>();
 	deliveredTenantIds: string[] = [];
 
@@ -23,7 +24,8 @@ class FakeTenantDataRepository implements TenantDataRepository {
 	async listContractStates(): Promise<ContractState[]> {
 		return this.states;
 	}
-	async deleteTenantData(tenantId: string, deletedAt: string): Promise<DeletionCounts> {
+	async deleteTenantData(tenantId: string, deletedAt: string): Promise<DeletionCounts | null> {
+		if (this.liveAfterListing.has(tenantId)) return null;
 		if (this.failDeletionsFor.has(tenantId)) {
 			this.failDeletionsFor.delete(tenantId);
 			throw new Error("E_D1_BATCH_FAILED");
@@ -93,6 +95,17 @@ describe("TenantDataDeletionUseCase", () => {
 
 		await usecase.deleteExpiredTenants();
 		expect(repository.deletedTenantIds).toEqual(["tenant-other", "tenant-failing"]);
+	});
+
+	it("does not delete or mail a tenant that got a live subscription after the list was read", async () => {
+		const repository = new FakeTenantDataRepository();
+		repository.states = [{ tenantId: "tenant-resubscribed", latestEndedAt: endedDaysAgo(100), hasLiveSubscription: false }];
+		repository.liveAfterListing.add("tenant-resubscribed");
+		const mail = new RecordingMailSender();
+		await new TenantDataDeletionUseCase(repository, clock, mail, settings, silentLogger).deleteExpiredTenants();
+
+		expect(repository.deletedTenantIds).toEqual([]);
+		expect(mail.sent).toEqual([]);
 	});
 
 	it("mails the operator the tenant identifier, the time and the counts, and marks the notice delivered", async () => {

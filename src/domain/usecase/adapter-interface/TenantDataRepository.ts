@@ -10,7 +10,7 @@ export type TenantDeletionRecord = { tenantId: string; deletedAt: string; counts
 export interface TenantDataRepository {
 	readExportPage(tenantId: string, policy: ExportedTablePolicy, afterRowid: number, limit: number): Promise<TenantTablePage>;
 	listContractStates(): Promise<ContractState[]>;
-	deleteTenantData(tenantId: string, deletedAt: string): Promise<DeletionCounts>;
+	deleteTenantData(tenantId: string, deletedAt: string): Promise<DeletionCounts | null>;
 	listUndeliveredDeletions(): Promise<TenantDeletionRecord[]>;
 	markDeletionDelivered(tenantId: string, deliveredAt: string): Promise<void>;
 }
