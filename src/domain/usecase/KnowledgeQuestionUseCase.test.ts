@@ -178,6 +178,15 @@ describe("KnowledgeQuestionUseCase.ask with a question limit", () => {
 		expect(quotaEntries).toHaveLength(1);
 	});
 
+	it("treats a live subscription whose plan row is missing as an unexpected error, not as a refusal, and calls neither the search nor the generator", async () => {
+		const { usecase, calls } = createFakes({ live: liveSubscription, plan: null });
+
+		const failure = await usecase.ask(ownerOf(), tenant, askInput).catch((error: unknown) => error);
+		expect(failure).toBeInstanceOf(Error);
+		expect(failure).not.toBeInstanceOf(DomainError);
+		expect(calls).toEqual({ generator: 0, search: 0 });
+	});
+
 	it("answers every question without a limit when the tenant has no live subscription", async () => {
 		const { usecase, calls } = createFakes({
 			live: null,
@@ -310,6 +319,13 @@ describe("KnowledgeQuestionUseCase.quota", () => {
 	])("reports the quota for $name", async ({ live, limit, quotaEntries, expected }) => {
 		const { usecase } = createFakes({ live, plan: planWith(limit), quotaEntries });
 		expect(await usecase.quota(ownerOf(), tenant)).toEqual(expected);
+	});
+
+	it("reports a live subscription whose plan row is missing as an unexpected error rather than an empty quota", async () => {
+		const { usecase } = createFakes({ live: liveSubscription, plan: null });
+		const failure = await usecase.quota(ownerOf(), tenant).catch((error: unknown) => error);
+		expect(failure).toBeInstanceOf(Error);
+		expect(failure).not.toBeInstanceOf(DomainError);
 	});
 
 	it("refuses the quota to a member who does not hold knowledge.read", async () => {

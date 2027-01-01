@@ -116,7 +116,7 @@ export class KnowledgeQuestionUseCase {
 		const subscription = await this.billing.findLiveSubscriptionByTenant(tenant.id);
 		if (!subscription) return null;
 		const plan = await this.billing.findPlanById(subscription.planId);
-		if (!plan) throw new DomainError("not_found");
+		if (!plan) throw new Error(`plan ${subscription.planId} of live subscription ${subscription.stripeSubscriptionId} is not in the plans table`);
 		return {
 			limit: plan.questionLimitPerMonth,
 			period: questionQuotaPeriodOf(subscription.currentPeriodEnd, this.clock.now().toISOString()),
