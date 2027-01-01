@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../../domain/entity/Actor";
+import type { PermissionCode } from "../../domain/entity/Permission";
 import type { Tenant } from "../../domain/entity/Tenant";
 import type { Clock } from "../../domain/usecase/adapter-interface/Clock";
 import type { FetchedPage, WebPageFetcher } from "../../domain/usecase/adapter-interface/WebPageFetcher";
@@ -35,7 +36,11 @@ const ownerOf = async (): Promise<CurrentUser> => {
 	return current;
 };
 
-const memberOf = (tenant: Tenant, viewableOrganizationIds: string[], permissions = ["knowledge.read", "knowledgeSource.manage"]): CurrentUser => {
+const memberOf = (
+	tenant: Tenant,
+	viewableOrganizationIds: string[],
+	permissions: PermissionCode[] = ["knowledge.read", "knowledgeSource.manage"],
+): CurrentUser => {
 	const actor: Actor = {
 		userId: "member-knowledge",
 		tenantId: tenant.id,
