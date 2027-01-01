@@ -33,4 +33,13 @@ export const tenantOwnedTables = [
 	"sign_up_requests",
 ] as const;
 
-export const globalTables = ["permissions", "error_notifications", "error_digests", "plans", "stripe_events", "tenant_data_deletions", "sign_up_settings", "sign_up_attempts"] as const;
+export const globalTables = [
+	"permissions",
+	"error_notifications",
+	"error_digests",
+	"plans",
+	"stripe_events",
+	"tenant_data_deletions",
+	"sign_up_settings",
+	"sign_up_attempts",
+] as const;

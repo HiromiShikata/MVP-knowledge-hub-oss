@@ -112,6 +112,7 @@ export const seededRowCounts = (hasSubscription: boolean): Record<string, number
 	user_two_factors: 1,
 	user_backup_codes: 1,
 	second_factor_challenges: 1,
+	sign_up_requests: 0,
 	audit_logs: 1,
 	knowledge_sources: 1,
 	knowledge_document_versions: 1,

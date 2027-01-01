@@ -147,11 +147,18 @@ export const tenantTablePolicies: Record<TenantOwnedTable, TenantTablePolicy> = 
 		scope: "users_of_tenant",
 		reason: "second factor challenge token hashes are credentials",
 	},
+	sign_up_requests: {
+		table: "sign_up_requests",
+		exported: false,
+		scope: "tenant_column",
+		reason: "sign-up requests hold password hashes and token hashes, which are credentials; the tenant's users are exported instead",
+	},
 };
 
 export const tenantDeletionOrder: readonly TenantOwnedTable[] = [
 	"sessions",
 	"password_resets",
+	"sign_up_requests",
 	"second_factor_challenges",
 	"user_backup_codes",
 	"user_two_factors",
