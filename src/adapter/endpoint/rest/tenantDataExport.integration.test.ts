@@ -6,6 +6,7 @@ import { examplePassword, seededRowCounts, seedTenant } from "../../repository/t
 import { login, requestAs } from "./api.testSupport";
 
 const gateEnabled = env.PAID_ACCESS_GATE === "enabled";
+const contractEndEnabled = env.CONTRACT_END_ENABLED === "true";
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
 const exportZip = async (cookie: string, tenantId: string) => {
@@ -18,7 +19,7 @@ const jsonLines = (entries: Record<string, Uint8Array>, name: string) =>
 		.filter((line) => line !== "")
 		.map((line) => JSON.parse(line) as Record<string, unknown>);
 
-describe("GET /api/tenants/{tenantId}/data-export", () => {
+describe.skipIf(!contractEndEnabled)("GET /api/tenants/{tenantId}/data-export", () => {
 	it("answers the owner with a ZIP of the tenant's rows, without credentials or other tenants", async () => {
 		const owner = await login("owner@example.com", examplePassword);
 		expect(owner.cookie).not.toBeNull();
@@ -94,5 +95,15 @@ describe("GET /api/tenants/{tenantId}/data-export", () => {
 		expect((await exportZip(ended.cookie ?? "", "tenant-ended-export")).response.status).toBe(200);
 		expect((await exportZip(unpaid.cookie ?? "", "tenant-unpaid-export")).response.status).toBe(200);
 		expect((await requestAs("/api/users", "GET", undefined, unpaid.cookie ?? "")).status).toBe(gateEnabled ? 402 : 200);
+	});
+});
+
+describe.skipIf(contractEndEnabled)("GET /api/tenants/{tenantId}/data-export while contract end is disabled", () => {
+	it("answers the owner 404 and writes no export", async () => {
+		const owner = await login("owner@example.com", examplePassword);
+		const { response, entries } = await exportZip(owner.cookie ?? "", "tenant-example");
+
+		expect(response.status).toBe(404);
+		expect(entries).toBeNull();
 	});
 });

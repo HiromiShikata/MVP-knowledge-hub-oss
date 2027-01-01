@@ -151,6 +151,8 @@ export const exportedTablePolicies: ExportedTablePolicy[] = tenantOwnedTables.fl
 	return policy.exported ? [policy] : [];
 });
 
+export const isContractEndEnabled = (value: string | undefined) => value === "true";
+
 export const retentionMilliseconds = 90 * 24 * 60 * 60 * 1000;
 
 export type ContractState = { tenantId: string; latestEndedAt: string | null; hasLiveSubscription: boolean };

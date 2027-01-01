@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tenantOwnedTables } from "../usecase/tenantOwnedTables";
-import { isDeletionDue, retentionMilliseconds, tenantDeletionOrder, tenantTablePolicies } from "./tenantDataPolicy";
+import { isContractEndEnabled, isDeletionDue, retentionMilliseconds, tenantDeletionOrder, tenantTablePolicies } from "./tenantDataPolicy";
 
 const dayMilliseconds = 24 * 60 * 60 * 1000;
 const now = new Date("2026-12-29T00:00:00.000Z");
@@ -53,5 +53,14 @@ describe("tenant data policy", () => {
 
 	it("uses 90 days of UTC milliseconds as the retention", () => {
 		expect(retentionMilliseconds).toBe(90 * dayMilliseconds);
+	});
+
+	it.each([
+		{ value: "true", enabled: true },
+		{ value: "false", enabled: false },
+		{ value: "enabled", enabled: false },
+		{ value: undefined, enabled: false },
+	])("treats CONTRACT_END_ENABLED $value as enabled=$enabled", ({ value, enabled }) => {
+		expect(isContractEndEnabled(value)).toBe(enabled);
 	});
 });

@@ -1,8 +1,10 @@
 import type { Tenant } from "../../../domain/entity/Tenant";
+import { isContractEndEnabled } from "../../../domain/policy/tenantDataPolicy";
 import type { Clock } from "../../../domain/usecase/adapter-interface/Clock";
 import type { Repositories } from "../../../domain/usecase/adapter-interface/Repositories";
 import { unavailableSecretCipher } from "../../../domain/usecase/adapter-interface/SecretCipher";
 import type { CurrentUser } from "../../../domain/usecase/CurrentUser";
+import { DomainError } from "../../../domain/usecase/DomainError";
 import type { Input } from "../../../domain/usecase/input";
 import { OrganizationImportUseCase } from "../../../domain/usecase/OrganizationImportUseCase";
 import { OrganizationUseCase } from "../../../domain/usecase/OrganizationUseCase";
@@ -95,6 +97,7 @@ export const tenantRoutes: Route[] = [
 		"GET",
 		/^data-export$/,
 		async ({ repositories, clock, current, tenant, environment }) => {
+			if (!isContractEndEnabled(environment.CONTRACT_END_ENABLED)) throw new DomainError("not_found");
 			const usecase = new TenantDataExportUseCase(new D1TenantDataRepository(environment.DB), repositories.auditLogs, clock);
 			return new Response(tenantExportZipStream(await usecase.start(current, tenant)), {
 				headers: {
