@@ -12,6 +12,7 @@ import type {
 	KnowledgeRepository,
 	KnowledgeSearchHit,
 	KnowledgeSourceListItem,
+	KnowledgeVersionListItem,
 } from "../../domain/usecase/adapter-interface/KnowledgeRepository";
 
 type SourceRow = {
@@ -43,6 +44,13 @@ type QuestionRow = {
 	status: KnowledgeQuestionStatus;
 	answer: string | null;
 	created_at: string;
+};
+
+type VersionListRow = {
+	version_number: number;
+	title: string;
+	fetched_at: string;
+	is_current: number;
 };
 
 const toSource = (row: SourceRow): KnowledgeSource => ({
@@ -109,6 +117,66 @@ export class D1KnowledgeRepository implements KnowledgeRepository {
 			currentVersionNumber: row.version_number,
 			lastFetchedAt: row.last_fetched_at,
 			createdAt: row.created_at,
+		}));
+		return { items, total: count?.total ?? 0 };
+	}
+
+	async findSourceDetail(tenantId: string, sourceId: string) {
+		const row = await this.database
+			.prepare(
+				`SELECT s.id, s.organization_id, o.name organization_name, s.url, s.last_fetched_at, s.created_at, v.version_number
+				FROM knowledge_sources s
+				LEFT JOIN organizations o ON o.id = s.organization_id AND o.tenant_id = s.tenant_id
+				LEFT JOIN knowledge_document_versions v ON v.id = s.current_version_id AND v.tenant_id = s.tenant_id
+				WHERE s.tenant_id = ? AND s.id = ?`,
+			)
+			.bind(tenantId, sourceId)
+			.first<{
+				id: string;
+				organization_id: string;
+				organization_name: string | null;
+				url: string;
+				last_fetched_at: string | null;
+				created_at: string;
+				version_number: number | null;
+			}>();
+		if (!row) return null;
+		return {
+			id: row.id,
+			organizationId: row.organization_id,
+			organizationName: row.organization_name ?? "",
+			url: row.url,
+			currentVersionNumber: row.version_number,
+			lastFetchedAt: row.last_fetched_at,
+			createdAt: row.created_at,
+		};
+	}
+
+	async listVersions(tenantId: string, sourceId: string, limit: number, offset: number) {
+		const { results } = await this.database
+			.prepare(
+				`SELECT v.version_number, v.title, v.fetched_at, CASE WHEN v.id = s.current_version_id THEN 1 ELSE 0 END is_current
+				FROM knowledge_document_versions v
+				JOIN knowledge_sources s ON s.id = v.source_id AND s.tenant_id = v.tenant_id
+				WHERE s.tenant_id = ? AND s.id = ?
+				ORDER BY v.version_number ASC LIMIT ? OFFSET ?`,
+			)
+			.bind(tenantId, sourceId, limit, offset)
+			.all<VersionListRow>();
+		const count = await this.database
+			.prepare(
+				`SELECT count(*) total
+				FROM knowledge_document_versions v
+				JOIN knowledge_sources s ON s.id = v.source_id AND s.tenant_id = v.tenant_id
+				WHERE s.tenant_id = ? AND s.id = ?`,
+			)
+			.bind(tenantId, sourceId)
+			.first<{ total: number }>();
+		const items: KnowledgeVersionListItem[] = results.map((row) => ({
+			versionNumber: row.version_number,
+			title: row.title,
+			fetchedAt: row.fetched_at,
+			isCurrent: row.is_current === 1,
 		}));
 		return { items, total: count?.total ?? 0 };
 	}

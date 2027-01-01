@@ -25,6 +25,15 @@ export const knowledgeRoutes: TenantRoute[] = [
 		/^knowledge-sources\/([^/]+)\/refresh$/,
 		async (request) => json(await sources(request).refresh(request.current, request.tenant, request.resourceId)),
 	],
+	["GET", /^knowledge-sources\/([^/]+)$/, async (request) => json(await sources(request).detail(request.current, request.tenant, request.resourceId))],
+	[
+		"GET",
+		/^knowledge-sources\/([^/]+)\/versions$/,
+		async (request) => {
+			const { limit, offset } = pageParameters(request.url);
+			return json(await sources(request).listVersions(request.current, request.tenant, request.resourceId, limit, offset));
+		},
+	],
 	[
 		"GET",
 		/^knowledge-questions$/,

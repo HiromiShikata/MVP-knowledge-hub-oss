@@ -10,6 +10,13 @@ export type KnowledgeSourceListItem = {
 	createdAt: string;
 };
 
+export type KnowledgeVersionListItem = {
+	versionNumber: number;
+	title: string;
+	fetchedAt: string;
+	isCurrent: boolean;
+};
+
 export type KnowledgeSearchHit = {
 	versionId: string;
 	sourceId: string;
@@ -37,6 +44,8 @@ export type KnowledgeQuestionRecord = {
 
 export interface KnowledgeRepository {
 	listSources(tenantId: string, organizationIds: string[] | null, limit: number, offset: number): Promise<{ items: KnowledgeSourceListItem[]; total: number }>;
+	findSourceDetail(tenantId: string, sourceId: string): Promise<KnowledgeSourceListItem | null>;
+	listVersions(tenantId: string, sourceId: string, limit: number, offset: number): Promise<{ items: KnowledgeVersionListItem[]; total: number }>;
 	findSource(tenantId: string, sourceId: string): Promise<KnowledgeSource | null>;
 	findSourceByOrganizationAndUrl(tenantId: string, organizationId: string, url: string): Promise<KnowledgeSource | null>;
 	findCurrentVersion(sourceId: string): Promise<KnowledgeDocumentVersion | null>;
