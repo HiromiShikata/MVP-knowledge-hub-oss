@@ -32,3 +32,4 @@ jobs:
           - run: npx vitest run --config vitest.integration.config.ts src/contract
           - run: PAID_ACCESS_GATE=enabled npx vitest run --config vitest.integration.config.ts src/adapter/endpoint/rest/billing.integration.test.ts
           - run: PAID_ACCESS_GATE=disabled npx vitest run --config vitest.integration.config.ts src/adapter/endpoint/rest/billing.integration.test.ts
+          - run: CONTRACT_END_ENABLED=false npx vitest run --config vitest.integration.config.ts src/adapter/endpoint/rest/tenantDataExport.integration.test.ts src/adapter/endpoint/scheduled/tenantDataDeletion.integration.test.ts
