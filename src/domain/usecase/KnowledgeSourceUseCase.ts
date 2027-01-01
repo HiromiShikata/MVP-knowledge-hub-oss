@@ -5,7 +5,7 @@ import { contentHashOf, maximumDocumentCharacters, normalizeDocumentText } from 
 import { checkFetchableUrl } from "../policy/webPageUrlPolicy";
 import { isUnrestricted, isWithinScope, recordAuditLog, requirePermission } from "./accessControl";
 import type { Clock } from "./adapter-interface/Clock";
-import type { KnowledgeSourceListItem } from "./adapter-interface/KnowledgeRepository";
+import type { KnowledgeSourceListItem, KnowledgeVersionListItem } from "./adapter-interface/KnowledgeRepository";
 import type { Repositories } from "./adapter-interface/Repositories";
 import type { FetchedPage, WebPageFetcher } from "./adapter-interface/WebPageFetcher";
 import type { CurrentUser } from "./CurrentUser";
@@ -50,6 +50,26 @@ export class KnowledgeSourceUseCase {
 	async list(current: CurrentUser, tenant: Tenant, limit: number, offset: number): Promise<{ items: KnowledgeSourceListItem[]; total: number }> {
 		requirePermission(current, tenant, "knowledge.read", "knowledgeSource.manage");
 		return this.repositories.knowledge.listSources(tenant.id, visibleOrganizationIds(current.actor), limit, offset);
+	}
+
+	async detail(current: CurrentUser, tenant: Tenant, sourceId: string): Promise<KnowledgeSourceListItem> {
+		requirePermission(current, tenant, "knowledge.read", "knowledgeSource.manage");
+		const source = await this.repositories.knowledge.findSourceDetail(tenant.id, sourceId);
+		if (!source || !isWithinScope(current.actor, tenant.id, [source.organizationId])) throw new DomainError("not_found");
+		return source;
+	}
+
+	async listVersions(
+		current: CurrentUser,
+		tenant: Tenant,
+		sourceId: string,
+		limit: number,
+		offset: number,
+	): Promise<{ items: KnowledgeVersionListItem[]; total: number }> {
+		requirePermission(current, tenant, "knowledge.read", "knowledgeSource.manage");
+		const source = await this.repositories.knowledge.findSourceDetail(tenant.id, sourceId);
+		if (!source || !isWithinScope(current.actor, tenant.id, [source.organizationId])) throw new DomainError("not_found");
+		return this.repositories.knowledge.listVersions(tenant.id, sourceId, limit, offset);
 	}
 
 	async create(current: CurrentUser, tenant: Tenant, input: Input): Promise<KnowledgeSourceResponse> {
