@@ -18,11 +18,26 @@ export type DeployIo = {
 	writeError: (text: string) => void;
 };
 
+export type CommandRunner = (command: string, args: string[], input: string | undefined) => number;
+
+export type DeployDependencies = {
+	run: CommandRunner;
+	generatedConfigPath: string;
+};
+
 const workerVariableNames = ["PUBLIC_APP_URL", "MAIL_SENDER_ADDRESS", "OPERATOR_EMAIL_ADDRESS"] as const;
 const workerRequiredSecretNames = ["SECRET_ENCRYPTION_KEY"] as const;
 const healthCheckAttempts = 12;
 const healthCheckDelayMilliseconds = 10000;
 const generatedConfigPath = ".deploy/wrangler.toml";
+
+const spawnCommand: CommandRunner = (command, args, input) => {
+	const result = spawnSync(command, args, {
+		input,
+		stdio: [input === undefined ? "inherit" : "pipe", "inherit", "inherit"],
+	});
+	return result.status ?? 1;
+};
 
 const hasValue = (environment: Environment, name: string): boolean => (environment[name] ?? "").trim() !== "";
 
@@ -68,7 +83,7 @@ const renderConfigCommand = (path: string | undefined, environment: Environment,
 	}
 };
 
-const putSecretsCommand = (configPath: string | undefined, environment: Environment, io: DeployIo): number => {
+const putSecretsCommand = (configPath: string | undefined, environment: Environment, io: DeployIo, run: CommandRunner): number => {
 	if (!configPath) {
 		io.writeError("put-secrets needs the rendered configuration path.\n");
 		return 2;
@@ -81,12 +96,9 @@ const putSecretsCommand = (configPath: string | undefined, environment: Environm
 			}
 			continue;
 		}
-		const result = spawnSync("npx", ["wrangler", "secret", "put", name, "--config", configPath], {
-			input: environment[name],
-			stdio: ["pipe", "inherit", "inherit"],
-		});
-		if (result.status !== 0) {
-			io.writeError(`wrangler secret put ${name} failed with exit status ${result.status}.\n`);
+		const exitStatus = run("npx", ["wrangler", "secret", "put", name, "--config", configPath], environment[name]);
+		if (exitStatus !== 0) {
+			io.writeError(`wrangler secret put ${name} failed with exit status ${exitStatus}.\n`);
 			return 1;
 		}
 	}
@@ -121,25 +133,34 @@ const verifyCommitCommand = async (environment: Environment, io: DeployIo): Prom
 	}
 };
 
-const runWrangler = (wranglerArguments: string[], io: DeployIo): number => {
-	const result = spawnSync("npx", ["wrangler", ...wranglerArguments], { stdio: "inherit" });
-	if (result.status !== 0) io.writeError(`npx wrangler ${wranglerArguments[0]} ${wranglerArguments[1] ?? ""} failed with exit status ${result.status}.\n`);
-	return result.status ?? 1;
+const runWrangler = (wranglerArguments: string[], io: DeployIo, run: CommandRunner): number => {
+	const exitStatus = run("npx", ["wrangler", ...wranglerArguments], undefined);
+	if (exitStatus !== 0) io.writeError(`npx wrangler ${wranglerArguments[0]} ${wranglerArguments[1] ?? ""} failed with exit status ${exitStatus}.\n`);
+	return exitStatus;
 };
 
-const deployCommand = async (environment: Environment, io: DeployIo): Promise<number> => {
+const deployCommand = async (environment: Environment, io: DeployIo, dependencies: DeployDependencies): Promise<number> => {
 	const missing = missingDeployNames(environment);
 	if (missing.length > 0) return checkInputsCommand(environment, io);
-	if (renderConfigCommand(generatedConfigPath, environment, io) !== 0) return 1;
-	const migrate = runWrangler(["d1", "migrations", "apply", environment.D1_DATABASE_NAME ?? "", "--remote", "--config", generatedConfigPath], io);
+	if (renderConfigCommand(dependencies.generatedConfigPath, environment, io) !== 0) return 1;
+	const migrate = runWrangler(
+		["d1", "migrations", "apply", environment.D1_DATABASE_NAME ?? "", "--remote", "--config", dependencies.generatedConfigPath],
+		io,
+		dependencies.run,
+	);
 	if (migrate !== 0) return 1;
-	const deploy = runWrangler(["deploy", "--config", generatedConfigPath], io);
+	if (putSecretsCommand(dependencies.generatedConfigPath, environment, io, dependencies.run) !== 0) return 1;
+	const deploy = runWrangler(["deploy", "--config", dependencies.generatedConfigPath], io, dependencies.run);
 	if (deploy !== 0) return 1;
-	if (putSecretsCommand(generatedConfigPath, environment, io) !== 0) return 1;
 	return verifyCommitCommand(environment, io);
 };
 
-export const runDeployCli = async (args: string[], environment: Environment, io: DeployIo): Promise<number> => {
+export const runDeployCli = async (
+	args: string[],
+	environment: Environment,
+	io: DeployIo,
+	dependencies: DeployDependencies = { run: spawnCommand, generatedConfigPath },
+): Promise<number> => {
 	const [subcommand, argument] = args;
 	switch (subcommand) {
 		case "resolve-production":
@@ -149,11 +170,11 @@ export const runDeployCli = async (args: string[], environment: Environment, io:
 		case "render-config":
 			return renderConfigCommand(argument, environment, io);
 		case "put-secrets":
-			return putSecretsCommand(argument, environment, io);
+			return putSecretsCommand(argument, environment, io, dependencies.run);
 		case "verify-commit":
 			return verifyCommitCommand(environment, io);
 		case "deploy":
-			return deployCommand(environment, io);
+			return deployCommand(environment, io, dependencies);
 		default:
 			io.writeError("Unknown subcommand. Use one of: resolve-production, check-inputs, render-config, put-secrets, verify-commit, deploy.\n");
 			return 2;
