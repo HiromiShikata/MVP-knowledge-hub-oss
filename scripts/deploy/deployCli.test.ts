@@ -32,9 +32,7 @@ describe("runDeployCli resolve-production", () => {
 	it("exits 0 for a manual dispatch that types production", async () => {
 		const { io } = captureIo();
 
-		expect(
-			await runDeployCli(["resolve-production"], { EVENT_NAME: "workflow_dispatch", DEPLOY_CONFIRMATION: "production" }, io),
-		).toBe(0);
+		expect(await runDeployCli(["resolve-production"], { EVENT_NAME: "workflow_dispatch", DEPLOY_CONFIRMATION: "production" }, io)).toBe(0);
 	});
 });
 
@@ -48,14 +46,24 @@ describe("runDeployCli check-inputs", () => {
 	});
 });
 
-describe("runDeployCli", () => {
-	it.each([{ name: "no subcommand", args: [] }, { name: "an unknown subcommand", args: ["deploy-everything"] }])(
-		"exits 2 for $name",
-		async ({ args }) => {
-			const { io, output } = captureIo();
+describe("runDeployCli deploy", () => {
+	it("stops before any Cloudflare command when an input is missing", async () => {
+		const { io, output } = captureIo();
 
-			expect(await runDeployCli(args, {}, io)).toBe(2);
-			expect(output.stderr).not.toBe("");
-		},
-	);
+		expect(await runDeployCli(["deploy"], { GITHUB_SHA: "0123456789abcdef0123456789abcdef01234567" }, io)).toBe(1);
+		expect(output.stderr).toContain("CLOUDFLARE_API_TOKEN");
+		expect(output.stdout).toBe("");
+	});
+});
+
+describe("runDeployCli", () => {
+	it.each([
+		{ name: "no subcommand", args: [] },
+		{ name: "an unknown subcommand", args: ["deploy-everything"] },
+	])("exits 2 for $name", async ({ args }) => {
+		const { io, output } = captureIo();
+
+		expect(await runDeployCli(args, {}, io)).toBe(2);
+		expect(output.stderr).not.toBe("");
+	});
 });
