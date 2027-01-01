@@ -1,14 +1,17 @@
 import type { Tenant } from "../../../domain/entity/Tenant";
 import type { Clock } from "../../../domain/usecase/adapter-interface/Clock";
 import type { Repositories } from "../../../domain/usecase/adapter-interface/Repositories";
+import { unavailableSecretCipher } from "../../../domain/usecase/adapter-interface/SecretCipher";
 import type { CurrentUser } from "../../../domain/usecase/CurrentUser";
 import type { Input } from "../../../domain/usecase/input";
 import { OrganizationImportUseCase } from "../../../domain/usecase/OrganizationImportUseCase";
 import { OrganizationUseCase } from "../../../domain/usecase/OrganizationUseCase";
 import { RoleUseCase } from "../../../domain/usecase/RoleUseCase";
 import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
+import { TwoFactorUseCase } from "../../../domain/usecase/TwoFactorUseCase";
 import { UserImportUseCase } from "../../../domain/usecase/UserImportUseCase";
 import { UserUseCase } from "../../../domain/usecase/UserUseCase";
+import { WebCryptoAesGcmSecretCipher } from "../../crypto/WebCryptoAesGcmSecretCipher";
 import { json, noContent, pageParameters } from "./http";
 import type { ApiEnvironment } from "./index";
 import { knowledgeRoutes } from "./knowledgeRoutes";
@@ -33,6 +36,32 @@ const paged = <Item>(url: URL, items: Item[]) => {
 };
 
 export const tenantRoutes: Route[] = [
+	[
+		"GET",
+		/^two-factor-policy$/,
+		async ({ repositories, clock, current, tenant }) =>
+			json(await new TwoFactorUseCase(repositories, unavailableSecretCipher, clock).getPolicy(current, tenant)),
+	],
+	[
+		"PUT",
+		/^two-factor-policy$/,
+		async ({ repositories, clock, current, tenant, input, environment }) =>
+			json(
+				await new TwoFactorUseCase(repositories, new WebCryptoAesGcmSecretCipher(() => environment.SECRET_ENCRYPTION_KEY), clock).updatePolicy(
+					current,
+					tenant,
+					input,
+				),
+			),
+	],
+	[
+		"DELETE",
+		/^users\/([^/]+)\/two-factor$/,
+		async ({ repositories, clock, current, tenant, resourceId }) => {
+			await new TwoFactorUseCase(repositories, unavailableSecretCipher, clock).resetByOwner(current, tenant, resourceId);
+			return noContent();
+		},
+	],
 	["GET", /^$/, async ({ repositories, clock, current, tenant }) => json(await new TenantUseCase(repositories, clock).get(current, tenant))],
 	[
 		"PUT",

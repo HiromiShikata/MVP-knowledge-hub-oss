@@ -23,6 +23,10 @@ export const tenantOwnedTables = [
 	"subscriptions",
 	"checkout_sessions",
 	"password_resets",
+	"tenant_two_factor_policies",
+	"user_two_factors",
+	"user_backup_codes",
+	"second_factor_challenges",
 ] as const;
 
 export const globalTables = ["permissions", "error_notifications", "error_digests", "plans", "stripe_events"] as const;

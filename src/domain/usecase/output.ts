@@ -61,6 +61,7 @@ export type AuditAction =
 	| "organization.updated"
 	| "organization.deleted"
 	| "organization.imported"
+	| "two_factor.enrollment_started"
 	| "knowledgeSource.created"
 	| "knowledgeSource.refreshed"
 	| "billing.checkout_started"
@@ -70,7 +71,11 @@ export type AuditAction =
 	| "billing.subscription_resumed"
 	| "billing.subscription_schedule_changed"
 	| "billing.subscription_ended"
-	| "billing.duplicate_subscription_cancelled";
+	| "billing.duplicate_subscription_cancelled"
+	| "two_factor.enabled"
+	| "two_factor.disabled"
+	| "two_factor.reset"
+	| "two_factor_policy.updated";
 export type AuditLogResponse = { id: string; createdAt: string; actorName: string; action: AuditAction; targetType: string; targetLabel: string };
 export type SummaryResponse = { activeUserCount: number; invitedUserCount: number; roleCount: number };
 export type ImportRowError = { line: number; code: string };

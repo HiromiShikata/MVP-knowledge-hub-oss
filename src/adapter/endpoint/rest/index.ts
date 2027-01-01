@@ -6,8 +6,10 @@ import { requirePaidAccess } from "../../../domain/usecase/BillingUseCase";
 import { DomainError } from "../../../domain/usecase/DomainError";
 import { SessionUseCase, toMeResponse } from "../../../domain/usecase/SessionUseCase";
 import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
+import { TwoFactorUseCase } from "../../../domain/usecase/TwoFactorUseCase";
 import { UserUseCase } from "../../../domain/usecase/UserUseCase";
 import { workerClock } from "../../clock/WorkerClock";
+import { WebCryptoAesGcmSecretCipher } from "../../crypto/WebCryptoAesGcmSecretCipher";
 import { reportUnexpectedError } from "../../mail/reportUnexpectedError";
 import { createD1Repositories } from "../../repository/createD1Repositories";
 import { D1BillingRepository } from "../../repository/D1BillingRepository";
@@ -26,6 +28,7 @@ export type ApiEnvironment = BillingEnvironment & {
 	PUBLIC_APP_URL?: string;
 	PAID_ACCESS_GATE?: string;
 	PASSWORD_RESET_ENABLED?: string;
+	SECRET_ENCRYPTION_KEY?: string;
 };
 
 const requireSameOrigin = (request: Request, url: URL) => {
@@ -36,7 +39,20 @@ const requireSameOrigin = (request: Request, url: URL) => {
 const handlePublic = async (request: Request, url: URL, repositories: Repositories, clock: Clock, environment: ApiEnvironment) => {
 	if (url.pathname === "/api/stripe/webhook" && request.method === "POST") return handleStripeWebhook(request, environment, clock);
 	if (url.pathname === "/api/sessions" && request.method === "POST") {
-		const { token, current } = await new SessionUseCase(repositories, clock).create(await readInput(request));
+		const result = await new SessionUseCase(repositories, clock).create(await readInput(request));
+		if (result.kind === "second_factor_required")
+			return json({ secondFactorRequired: true, challengeToken: result.challengeToken, challengeExpiresAt: result.challengeExpiresAt });
+		return json({ user: toMeResponse(result.current) }, 201, { "set-cookie": sessionCookie(request, result.token) });
+	}
+	if (url.pathname === "/api/sessions/second-factor" && request.method === "POST") {
+		const result = await new TwoFactorUseCase(
+			repositories,
+			new WebCryptoAesGcmSecretCipher(() => environment.SECRET_ENCRYPTION_KEY),
+			clock,
+		).completeSecondFactorLogin(await readInput(request));
+		const current = await new SessionUseCase(repositories, clock).currentUserOf(result.userId);
+		if (!current) throw new DomainError("invalid_credentials");
+		const token = await new SessionUseCase(repositories, clock).open(current.user);
 		return json({ user: toMeResponse(current) }, 201, { "set-cookie": sessionCookie(request, token) });
 	}
 	const invitation = url.pathname.match(/^\/api\/invitations\/([^/]+)(\/acceptance)?$/);
@@ -59,11 +75,22 @@ const handleAuthenticated = async (request: Request, url: URL, repositories: Rep
 		await requirePaidAccess(new D1BillingRepository(environment.DB), current, request.method, url.pathname);
 	const billingResponse = await handleBilling({ request, url, environment, repositories, clock, current });
 	if (billingResponse) return billingResponse;
+	const twoFactor = new TwoFactorUseCase(repositories, new WebCryptoAesGcmSecretCipher(() => environment.SECRET_ENCRYPTION_KEY), clock);
 	if (url.pathname === "/api/sessions/current" && request.method === "DELETE") {
 		await sessions.delete(token);
 		return noContent({ "set-cookie": sessionCookie(request, "") });
 	}
 	if (url.pathname === "/api/me" && request.method === "GET") return json(toMeResponse(current));
+	if (url.pathname === "/api/me/two-factor" && request.method === "GET") return json(await twoFactor.status(current, current.tenant));
+	if (url.pathname === "/api/me/two-factor/enrollment" && request.method === "POST") return json(await twoFactor.beginEnrollment(current), 201);
+	if (url.pathname === "/api/me/two-factor/enrollment/confirmation" && request.method === "POST")
+		return json(await twoFactor.confirmEnrollment(current, await readInput(request)), 201);
+	if (url.pathname === "/api/me/two-factor" && request.method === "DELETE") {
+		await twoFactor.disable(current, await readInput(request));
+		return noContent({ "set-cookie": sessionCookie(request, "") });
+	}
+	if (!(url.pathname === "/api/me/two-factor" || url.pathname.startsWith("/api/me/two-factor/") || (url.pathname === "/api/me" && request.method === "GET")))
+		await twoFactor.requireSetupCompleted(current, current.tenant);
 	if (url.pathname === "/api/users" && request.method === "GET") {
 		const items = current.tenant
 			? await new UserUseCase(repositories, clock).list(current, current.tenant)
