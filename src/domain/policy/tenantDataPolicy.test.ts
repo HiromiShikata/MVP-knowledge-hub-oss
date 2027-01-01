@@ -23,6 +23,15 @@ describe("tenant data policy", () => {
 		expect(tenantTablePolicies.account_invitations).toMatchObject({ exported: true, excludedColumns: ["token_hash"] });
 	});
 
+	it("exports the sign-up record with the accepted terms version and without its credentials", () => {
+		expect(tenantTablePolicies.sign_up_requests).toMatchObject({
+			exported: true,
+			scope: "tenant_column",
+			columns: expect.arrayContaining(["company_name", "terms_version", "consented_at"]),
+			excludedColumns: ["password_hash", "token_hash"],
+		});
+	});
+
 	it("does not export the full-text index, which is derived from the knowledge versions", () => {
 		expect(tenantTablePolicies.knowledge_document_search.exported).toBe(false);
 		expect(tenantTablePolicies.knowledge_document_search_data.scope).toBeNull();
