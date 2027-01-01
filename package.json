@@ -8,6 +8,7 @@
     "test": "vitest run --config vitest.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:integration:gate-disabled": "PAID_ACCESS_GATE=disabled vitest run --config vitest.integration.config.ts",
+    "test:integration:contract-end-disabled": "CONTRACT_END_ENABLED=false vitest run --config vitest.integration.config.ts",
     "prepare": "git config core.hooksPath .githooks",
     "create:superadmin": "node --experimental-strip-types scripts/createSuperAdmin.ts",
     "migrate:local": "wrangler d1 migrations apply mvp-knowledge-hub --local"
@@ -20,6 +21,9 @@
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
   },
   "overrides": {
     "ws": "8.23.4"

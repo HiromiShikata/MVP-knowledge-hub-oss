@@ -14,6 +14,7 @@ export default defineConfig(async () => ({
 					STRIPE_WEBHOOK_SECRET: "whsec_integration_test",
 					PAID_ACCESS_GATE: process.env.PAID_ACCESS_GATE ?? "enabled",
 					SECRET_ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).fill(7))),
+					CONTRACT_END_ENABLED: process.env.CONTRACT_END_ENABLED ?? "true",
 				},
 			},
 		}),

@@ -1,3 +1,5 @@
+export type TenantOwnedTable = (typeof tenantOwnedTables)[number];
+
 export const tenantOwnedTables = [
 	"tenants",
 	"users",
@@ -29,4 +31,4 @@ export const tenantOwnedTables = [
 	"second_factor_challenges",
 ] as const;
 
-export const globalTables = ["permissions", "error_notifications", "error_digests", "plans", "stripe_events"] as const;
+export const globalTables = ["permissions", "error_notifications", "error_digests", "plans", "stripe_events", "tenant_data_deletions"] as const;

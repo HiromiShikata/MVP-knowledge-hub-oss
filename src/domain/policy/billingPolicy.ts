@@ -13,6 +13,7 @@ const paymentExemptRoutes: { method: string; pattern: RegExp }[] = [
 	{ method: "GET", pattern: /^\/api\/tenants\/[^/]+\/billing$/ },
 	{ method: "POST", pattern: /^\/api\/tenants\/[^/]+\/billing\/checkout-sessions$/ },
 	{ method: "POST", pattern: /^\/api\/tenants\/[^/]+\/billing\/customer-portal-sessions$/ },
+	{ method: "GET", pattern: /^\/api\/tenants\/[^/]+\/data-export$/ },
 ];
 
 export const isPaymentExempt = (method: string, pathname: string) =>
