@@ -9,6 +9,7 @@ const periodEndIso = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString
 const quotaTenant = "/api/tenants/tenant-quota";
 const cappedTenant = "/api/tenants/tenant-capped";
 const freeTenant = "/api/tenants/tenant-free";
+const gateEnabled = env.PAID_ACCESS_GATE === "enabled";
 
 const seedTenant = async (tenantId: string, slug: string, ownerEmail: string, subscriptionId: string | null) => {
 	const passwordHash = await hashPassword(password);
@@ -39,7 +40,7 @@ await seedTenant("tenant-quota", "quota", "quota-owner@example.com", "sub_quota_
 await seedTenant("tenant-capped", "capped", "capped-owner@example.com", "sub_capped_example");
 await seedTenant("tenant-free", "free", "free-owner@example.com", null);
 
-describe("knowledge question quota endpoints", () => {
+describe.runIf(gateEnabled)("knowledge question quota endpoints with the paid access gate enabled", () => {
 	it("reports the quota of a tenant whose live subscription is on a plan limited to one question", async () => {
 		const owner = await login("quota-owner@example.com", password);
 		const response = await SELF.fetch(jsonRequest(`${quotaTenant}/knowledge-questions/quota`, "GET", undefined, owner.cookie as string));
@@ -47,11 +48,10 @@ describe("knowledge question quota endpoints", () => {
 		expect(await responseJson(response)).toEqual({ limit: 1, used: 0, remaining: 1, resetAt: periodEndIso });
 	});
 
-	it("reports no limit for a tenant without a live subscription", async () => {
+	it("answers 402 to a tenant without a live subscription", async () => {
 		const owner = await login("free-owner@example.com", password);
 		const response = await SELF.fetch(jsonRequest(`${freeTenant}/knowledge-questions/quota`, "GET", undefined, owner.cookie as string));
-		expect(response.status).toBe(env.PAID_ACCESS_GATE === "enabled" ? 402 : 200);
-		if (env.PAID_ACCESS_GATE !== "enabled") expect(await responseJson(response)).toEqual({ limit: null, used: 0, remaining: null, resetAt: null });
+		expect(response.status).toBe(402);
 	});
 
 	it("answers 429 question_limit_reached once the single question of the period has been used", async () => {
@@ -68,5 +68,34 @@ describe("knowledge question quota endpoints", () => {
 		expect(await responseJson(refused)).toMatchObject({ error: "question_limit_reached", limit: 1, remaining: 0, resetAt: periodEndIso });
 		const quota = await SELF.fetch(jsonRequest(`${cappedTenant}/knowledge-questions/quota`, "GET", undefined, cookie));
 		expect(await responseJson(quota)).toEqual({ limit: 1, used: 1, remaining: 0, resetAt: periodEndIso });
+	});
+});
+
+describe.runIf(!gateEnabled)("knowledge question quota endpoints with the paid access gate disabled", () => {
+	it("reports no limit for a tenant without a live subscription", async () => {
+		const owner = await login("free-owner@example.com", password);
+		const response = await SELF.fetch(jsonRequest(`${freeTenant}/knowledge-questions/quota`, "GET", undefined, owner.cookie as string));
+		expect(response.status).toBe(200);
+		expect(await responseJson(response)).toEqual({ limit: null, used: 0, remaining: null, resetAt: null });
+	});
+
+	it("reports no limit for a tenant whose plan allows one question", async () => {
+		const owner = await login("capped-owner@example.com", password);
+		const response = await SELF.fetch(jsonRequest(`${cappedTenant}/knowledge-questions/quota`, "GET", undefined, owner.cookie as string));
+		expect(response.status).toBe(200);
+		expect(await responseJson(response)).toEqual({ limit: null, used: 0, remaining: null, resetAt: null });
+	});
+
+	it("answers every question of a tenant whose plan allows one question without refusing any", async () => {
+		const owner = await login("capped-owner@example.com", password);
+		const cookie = owner.cookie as string;
+		const first = await SELF.fetch(
+			jsonRequest(`${cappedTenant}/knowledge-questions`, "POST", { question: `zqxv${crypto.randomUUID().replaceAll("-", "")}` }, cookie),
+		);
+		expect(first.status).toBe(201);
+		const second = await SELF.fetch(
+			jsonRequest(`${cappedTenant}/knowledge-questions`, "POST", { question: `zqxv${crypto.randomUUID().replaceAll("-", "")}` }, cookie),
+		);
+		expect(second.status).toBe(201);
 	});
 });

@@ -98,6 +98,7 @@ const createFakes = (
 		quotaEntries?: QuotaEntry[];
 		searchFailures?: number;
 		generate?: (call: number) => Promise<string>;
+		limitEnabled?: boolean;
 	} = {},
 ) => {
 	const calls = { generator: 0, search: 0 };
@@ -156,7 +157,7 @@ const createFakes = (
 			return options.generate ? options.generate(calls.generator) : "返品は受け付けません [1]";
 		},
 	};
-	const usecase = new KnowledgeQuestionUseCase(repositories, clock, answers, billing);
+	const usecase = new KnowledgeQuestionUseCase(repositories, clock, answers, billing, options.limitEnabled ?? true);
 	return { usecase, calls, quotaEntries, questions };
 };
 
@@ -331,5 +332,38 @@ describe("KnowledgeQuestionUseCase.quota", () => {
 	it("refuses the quota to a member who does not hold knowledge.read", async () => {
 		const { usecase } = createFakes({ live: liveSubscription, plan: planWith(1) });
 		await expect(usecase.quota(memberWithoutReadOf(), tenant)).rejects.toMatchObject({ code: "forbidden" });
+	});
+});
+
+describe("KnowledgeQuestionUseCase with the question limit switched off", () => {
+	it("neither refuses nor counts a question when the plan quota is already used up", async () => {
+		const { usecase, calls, quotaEntries } = createFakes({
+			live: liveSubscription,
+			plan: planWith(1),
+			quotaEntries: [{ id: "question-old", tenantId: "tenant-1", countedAt: inPeriodIso }],
+			limitEnabled: false,
+		});
+
+		expect(await usecase.ask(ownerOf(), tenant, askInput)).toMatchObject({ status: "answered" });
+		expect(calls.generator).toBe(1);
+		expect(quotaEntries).toHaveLength(1);
+	});
+
+	it("does not read the plan of the live subscription while the switch is off", async () => {
+		const { usecase, calls } = createFakes({ live: liveSubscription, plan: null, limitEnabled: false });
+
+		expect(await usecase.ask(ownerOf(), tenant, askInput)).toMatchObject({ status: "answered" });
+		expect(calls.generator).toBe(1);
+	});
+
+	it("reports no quota while the switch is off, even when the plan quota is used up", async () => {
+		const { usecase } = createFakes({
+			live: liveSubscription,
+			plan: planWith(1),
+			quotaEntries: [{ id: "question-old", tenantId: "tenant-1", countedAt: inPeriodIso }],
+			limitEnabled: false,
+		});
+
+		expect(await usecase.quota(ownerOf(), tenant)).toEqual({ limit: null, used: 0, remaining: null, resetAt: null });
 	});
 });
