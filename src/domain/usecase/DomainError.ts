@@ -26,6 +26,7 @@ export type DomainErrorCode =
 	| "knowledge_fetch_failed"
 	| "source_taken"
 	| "answer_unavailable"
+	| "question_limit_reached"
 	| "payment_required"
 	| "already_subscribed"
 	| "subscription_not_found"

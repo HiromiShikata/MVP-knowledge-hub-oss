@@ -69,6 +69,7 @@ export const seedTenant = async (
 		database
 			.prepare("INSERT INTO knowledge_answer_citations (id,tenant_id,question_id,citation_number,version_id) VALUES (?,?,?,1,?)")
 			.bind(`${tenantId}-citation`, tenantId, question, version),
+		database.prepare("INSERT INTO question_quota_entries (id,tenant_id,counted_at) VALUES (?,?,?)").bind(`${tenantId}-quota`, tenantId, createdAt),
 		database
 			.prepare("INSERT INTO checkout_sessions (tenant_id,plan_id,attempt_id,url,expires_at) VALUES (?,?,?,?,?)")
 			.bind(tenantId, "plan-test", `${tenantId}-attempt`, "https://checkout.stripe.test/session", "2099-01-01T00:00:00.000Z"),
@@ -117,6 +118,7 @@ export const seededRowCounts = (hasSubscription: boolean): Record<string, number
 	knowledge_document_search: 1,
 	knowledge_questions: 1,
 	knowledge_answer_citations: 1,
+	question_quota_entries: 1,
 	checkout_sessions: 1,
 	subscriptions: hasSubscription ? 1 : 0,
 });

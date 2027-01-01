@@ -66,6 +66,12 @@ export const tenantTablePolicies: Record<TenantOwnedTable, TenantTablePolicy> = 
 	]),
 	knowledge_questions: tenantColumn("knowledge_questions", ["id", "tenant_id", "user_id", "question", "status", "answer", "created_at"]),
 	knowledge_answer_citations: tenantColumn("knowledge_answer_citations", ["id", "tenant_id", "question_id", "citation_number", "version_id"]),
+	question_quota_entries: {
+		table: "question_quota_entries",
+		exported: false,
+		scope: "tenant_column",
+		reason: "question quota counter derived from knowledge_questions",
+	},
 	knowledge_document_search: {
 		table: "knowledge_document_search",
 		exported: false,
@@ -155,6 +161,7 @@ export const tenantDeletionOrder: readonly TenantOwnedTable[] = [
 	"role_permissions",
 	"knowledge_document_search",
 	"knowledge_answer_citations",
+	"question_quota_entries",
 	"knowledge_questions",
 	"knowledge_document_versions",
 	"knowledge_sources",
