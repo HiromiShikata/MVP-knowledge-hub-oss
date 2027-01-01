@@ -43,7 +43,7 @@ const hasValue = (environment: Environment, name: string): boolean => (environme
 
 const resolveProductionCommand = (environment: Environment, io: DeployIo): number => {
 	try {
-		resolveProductionDeploy({ eventName: environment.EVENT_NAME ?? "", confirmation: environment.DEPLOY_CONFIRMATION });
+		resolveProductionDeploy({ eventName: environment.EVENT_NAME ?? "", ref: environment.GITHUB_REF ?? "", confirmation: environment.DEPLOY_CONFIRMATION });
 		return 0;
 	} catch (error) {
 		io.writeError(`${error instanceof Error ? error.message : String(error)}\n`);
@@ -142,6 +142,10 @@ const runWrangler = (wranglerArguments: string[], io: DeployIo, run: CommandRunn
 const deployCommand = async (environment: Environment, io: DeployIo, dependencies: DeployDependencies): Promise<number> => {
 	const missing = missingDeployNames(environment);
 	if (missing.length > 0) return checkInputsCommand(environment, io);
+	if (environment.DEPLOY_ENVIRONMENT === "production" && environment.PAID_ACCESS_GATE !== "enabled") {
+		io.writeError("Production deploy needs PAID_ACCESS_GATE set to enabled.\n");
+		return 1;
+	}
 	if (renderConfigCommand(dependencies.generatedConfigPath, environment, io) !== 0) return 1;
 	const migrate = runWrangler(
 		["d1", "migrations", "apply", environment.D1_DATABASE_NAME ?? "", "--remote", "--config", dependencies.generatedConfigPath],

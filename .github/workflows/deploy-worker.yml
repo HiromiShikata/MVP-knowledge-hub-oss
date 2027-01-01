@@ -45,6 +45,7 @@ jobs:
           SECRET_ENCRYPTION_KEY: ${{ secrets.SECRET_ENCRYPTION_KEY }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          DEPLOY_ENVIRONMENT: ${{ inputs.environment-name }}
         run: node --experimental-strip-types scripts/deploy/deploy.ts deploy
       - name: Remove the generated configuration
         if: always()

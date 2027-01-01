@@ -19,9 +19,12 @@ export const optionalSecretNames = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"
 
 export const requiredDeployNames: readonly string[] = [...requiredVariableNames, ...requiredSecretNames];
 
-export const resolveProductionDeploy = (input: { eventName: string; confirmation: string | undefined }): "production" => {
+export const resolveProductionDeploy = (input: { eventName: string; ref: string; confirmation: string | undefined }): "production" => {
 	if (input.eventName !== "workflow_dispatch") {
 		throw new Error(`Production deploy runs only from workflow_dispatch, not from "${input.eventName}".`);
+	}
+	if (input.ref !== "refs/heads/main") {
+		throw new Error(`Production deploy runs only from the main branch, not from "${input.ref}".`);
 	}
 	if (input.confirmation !== productionConfirmation) {
 		throw new Error('Production deploy needs the input confirmation typed exactly as "production".');
