@@ -25,6 +25,7 @@ describe("runDeployCli resolve-production", () => {
 		{ name: "the confirmation without the event name", env: { DEPLOY_CONFIRMATION: "production" } },
 		{ name: "an empty confirmation", env: { EVENT_NAME: "workflow_dispatch", DEPLOY_CONFIRMATION: "" } },
 		{ name: "a confirmation naming staging", env: { EVENT_NAME: "workflow_dispatch", DEPLOY_CONFIRMATION: "staging" } },
+		{ name: "a feature branch ref", env: { EVENT_NAME: "workflow_dispatch", DEPLOY_CONFIRMATION: "production", GITHUB_REF: "refs/heads/feature-branch" } },
 	])("exits 1 for $name", async ({ env }) => {
 		const { io, output } = captureIo();
 
@@ -35,7 +36,9 @@ describe("runDeployCli resolve-production", () => {
 	it("exits 0 for a manual dispatch that types production", async () => {
 		const { io } = captureIo();
 
-		expect(await runDeployCli(["resolve-production"], { EVENT_NAME: "workflow_dispatch", DEPLOY_CONFIRMATION: "production" }, io)).toBe(0);
+		expect(
+			await runDeployCli(["resolve-production"], { EVENT_NAME: "workflow_dispatch", DEPLOY_CONFIRMATION: "production", GITHUB_REF: "refs/heads/main" }, io),
+		).toBe(0);
 	});
 });
 
@@ -109,6 +112,52 @@ describe("runDeployCli deploy order", () => {
 		if (statuses.length === 3) {
 			expect(calls[2]?.args).toContain("deploy");
 		}
+	});
+
+	it.each([
+		{ name: "the gate is unset", gate: undefined },
+		{ name: "the gate is empty", gate: "" },
+		{ name: "the gate is disabled", gate: "disabled" },
+		{ name: "the gate has another value", gate: "unexpected" },
+	])("blocks production without an enabled payment gate when $name", async ({ gate }) => {
+		temporaryDirectory = mkdtempSync(join(tmpdir(), "deploy-payment-gate-"));
+		const calls: { command: string; args: string[]; input: string | undefined }[] = [];
+		const { io, output } = captureIo();
+		const dependencies = {
+			generatedConfigPath: join(temporaryDirectory, "wrangler.toml"),
+			run: (command: string, args: string[], input: string | undefined) => {
+				calls.push({ command, args, input });
+				return 0;
+			},
+		};
+
+		const exitCode = await runDeployCli(["deploy"], { ...environment, DEPLOY_ENVIRONMENT: "production", PAID_ACCESS_GATE: gate }, io, dependencies);
+
+		expect(exitCode).toBe(1);
+		expect(output.stderr).toContain("PAID_ACCESS_GATE");
+		expect(calls).toHaveLength(0);
+	});
+
+	it.each([
+		{ name: "production with an enabled payment gate", env: { DEPLOY_ENVIRONMENT: "production", PAID_ACCESS_GATE: "enabled" } },
+		{ name: "staging without a payment gate", env: { DEPLOY_ENVIRONMENT: "staging" } },
+	])("runs migrate for $name", async ({ env }) => {
+		temporaryDirectory = mkdtempSync(join(tmpdir(), "deploy-payment-gate-"));
+		const calls: { command: string; args: string[]; input: string | undefined }[] = [];
+		const { io } = captureIo();
+		const dependencies = {
+			generatedConfigPath: join(temporaryDirectory, "wrangler.toml"),
+			run: (command: string, args: string[], input: string | undefined) => {
+				calls.push({ command, args, input });
+				return 1;
+			},
+		};
+
+		const exitCode = await runDeployCli(["deploy"], { ...environment, ...env }, io, dependencies);
+
+		expect(exitCode).toBe(1);
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.args).toContain("d1");
 	});
 });
 
