@@ -19,6 +19,9 @@ const rowCount = async (table: string, tenantId: string) => {
 		user_viewable_organizations: "user_id IN (SELECT id FROM users WHERE tenant_id = ?)",
 		sessions: "user_id IN (SELECT id FROM users WHERE tenant_id = ?)",
 		knowledge_document_search: "version_id IN (SELECT id FROM knowledge_document_versions WHERE tenant_id = ?)",
+		user_two_factors: "user_id IN (SELECT id FROM users WHERE tenant_id = ?)",
+		user_backup_codes: "user_id IN (SELECT id FROM users WHERE tenant_id = ?)",
+		second_factor_challenges: "user_id IN (SELECT id FROM users WHERE tenant_id = ?)",
 	};
 	const where = scope[table] ?? "tenant_id = ?";
 	const row = await env.DB.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE ${where}`).bind(tenantId).first<{ count: number }>();

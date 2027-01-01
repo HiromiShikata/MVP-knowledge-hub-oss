@@ -2,6 +2,8 @@ import { env } from "cloudflare:test";
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { hashPassword } from "../../../domain/password/passwordHash";
+import { tenantTablePolicies } from "../../../domain/policy/tenantDataPolicy";
+import type { TenantOwnedTable } from "../../../domain/usecase/tenantOwnedTables";
 import { examplePassword, seededRowCounts, seedTenant } from "../../repository/tenantDataSeed.testSupport";
 import { login, requestAs } from "./api.testSupport";
 
@@ -56,7 +58,7 @@ describe.skipIf(!contractEndEnabled)("GET /api/tenants/{tenantId}/data-export", 
 		const manifest = jsonLines(entries ?? {}, "manifest.jsonl")[0] as { tables: Record<string, number> };
 
 		for (const [table, count] of Object.entries(seededRowCounts(true))) {
-			if (table === "knowledge_document_search" || table === "sessions" || table === "checkout_sessions" || table === "password_resets") continue;
+			if (!tenantTablePolicies[table as TenantOwnedTable].exported) continue;
 			const expected = table === "audit_logs" ? count + 1 : count;
 			expect(manifest.tables[table], table).toBe(expected);
 			expect(jsonLines(entries ?? {}, `${table}.jsonl`).length, table).toBe(expected);

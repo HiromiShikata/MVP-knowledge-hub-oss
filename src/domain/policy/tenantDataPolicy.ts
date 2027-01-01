@@ -122,11 +122,33 @@ export const tenantTablePolicies: Record<TenantOwnedTable, TenantTablePolicy> = 
 		scope: "tenant_column",
 		reason: "password reset tokens are credentials",
 	},
+	tenant_two_factor_policies: tenantColumn("tenant_two_factor_policies", ["tenant_id", "required"]),
+	user_two_factors: {
+		table: "user_two_factors",
+		exported: false,
+		scope: "users_of_tenant",
+		reason: "two-factor secrets are credentials",
+	},
+	user_backup_codes: {
+		table: "user_backup_codes",
+		exported: false,
+		scope: "users_of_tenant",
+		reason: "backup code hashes are credentials",
+	},
+	second_factor_challenges: {
+		table: "second_factor_challenges",
+		exported: false,
+		scope: "users_of_tenant",
+		reason: "second factor challenge token hashes are credentials",
+	},
 };
 
 export const tenantDeletionOrder: readonly TenantOwnedTable[] = [
 	"sessions",
 	"password_resets",
+	"second_factor_challenges",
+	"user_backup_codes",
+	"user_two_factors",
 	"user_roles",
 	"user_organizations",
 	"user_viewable_organizations",
@@ -140,6 +162,7 @@ export const tenantDeletionOrder: readonly TenantOwnedTable[] = [
 	"audit_logs",
 	"checkout_sessions",
 	"subscriptions",
+	"tenant_two_factor_policies",
 	"organizations",
 	"roles",
 	"users",

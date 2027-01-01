@@ -42,6 +42,12 @@ export const seedTenant = async (
 		database
 			.prepare("INSERT INTO sessions (id,user_id,token_hash,expires_at,created_at) VALUES (?,?,?,?,?)")
 			.bind(`${tenantId}-session`, owner, `${tenantId}-session-token-hash`, "2099-01-01T00:00:00.000Z", createdAt),
+		database.prepare("INSERT INTO tenant_two_factor_policies (tenant_id,required) VALUES (?,0)").bind(tenantId),
+		database.prepare("INSERT INTO user_two_factors (user_id,secret_ciphertext) VALUES (?,?)").bind(owner, `${tenantId}-two-factor-ciphertext`),
+		database.prepare("INSERT INTO user_backup_codes (user_id,code_hash,created_at) VALUES (?,?,?)").bind(owner, `${tenantId}-backup-code-hash`, createdAt),
+		database
+			.prepare("INSERT INTO second_factor_challenges (id,user_id,token_hash,expires_at,created_at) VALUES (?,?,?,?,?)")
+			.bind(`${tenantId}-challenge`, owner, `${tenantId}-challenge-token-hash`, "2099-01-01T00:00:00.000Z", createdAt),
 		database
 			.prepare("INSERT INTO password_resets (id,tenant_id,user_id,token_hash,expires_at,used_at,claim_id,created_at) VALUES (?,?,?,?,?,NULL,NULL,?)")
 			.bind(`${tenantId}-password-reset`, tenantId, owner, `${tenantId}-password-reset-token-hash`, "2099-01-01T00:00:00.000Z", createdAt),
@@ -101,6 +107,10 @@ export const seededRowCounts = (hasSubscription: boolean): Record<string, number
 	account_invitations: 1,
 	sessions: 1,
 	password_resets: 1,
+	tenant_two_factor_policies: 1,
+	user_two_factors: 1,
+	user_backup_codes: 1,
+	second_factor_challenges: 1,
 	audit_logs: 1,
 	knowledge_sources: 1,
 	knowledge_document_versions: 1,
