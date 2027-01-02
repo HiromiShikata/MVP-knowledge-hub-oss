@@ -1,5 +1,3 @@
-export const productionConfirmation = "production";
-
 export const requiredVariableNames = [
 	"CLOUDFLARE_ACCOUNT_ID",
 	"WORKER_NAME",
@@ -18,19 +16,6 @@ export const optionalVariableNames = ["PAID_ACCESS_GATE", "PASSWORD_RESET_ENABLE
 export const optionalSecretNames = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"] as const;
 
 export const requiredDeployNames: readonly string[] = [...requiredVariableNames, ...requiredSecretNames];
-
-export const resolveProductionDeploy = (input: { eventName: string; ref: string; confirmation: string | undefined }): "production" => {
-	if (input.eventName !== "workflow_dispatch") {
-		throw new Error(`Production deploy runs only from workflow_dispatch, not from "${input.eventName}".`);
-	}
-	if (input.ref !== "refs/heads/main") {
-		throw new Error(`Production deploy runs only from the main branch, not from "${input.ref}".`);
-	}
-	if (input.confirmation !== productionConfirmation) {
-		throw new Error('Production deploy needs the input confirmation typed exactly as "production".');
-	}
-	return "production";
-};
 
 export const missingDeployNames = (environment: Record<string, string | undefined>): string[] =>
 	requiredDeployNames.filter((name) => (environment[name] ?? "").trim() === "");

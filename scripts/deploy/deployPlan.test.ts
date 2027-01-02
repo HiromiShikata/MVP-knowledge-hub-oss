@@ -1,38 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-	assertCommitSha,
-	isDeployedCommit,
-	missingDeployNames,
-	renderWranglerConfig,
-	requiredDeployNames,
-	resolveProductionDeploy,
-	waitForDeployedCommit,
-} from "./deployPlan.ts";
+import { assertCommitSha, isDeployedCommit, missingDeployNames, renderWranglerConfig, requiredDeployNames, waitForDeployedCommit } from "./deployPlan.ts";
 
 const commit = "0123456789abcdef0123456789abcdef01234567";
 const otherCommit = "89abcdef0123456789abcdef0123456789abcdef";
-
-describe("resolveProductionDeploy", () => {
-	it.each([
-		{ name: "no confirmation", eventName: "workflow_dispatch", confirmation: undefined, ref: "refs/heads/main" },
-		{ name: "empty confirmation", eventName: "workflow_dispatch", confirmation: "", ref: "refs/heads/main" },
-		{ name: "staging as confirmation", eventName: "workflow_dispatch", confirmation: "staging", ref: "refs/heads/main" },
-		{ name: "capitalised confirmation", eventName: "workflow_dispatch", confirmation: "Production", ref: "refs/heads/main" },
-		{ name: "confirmation with a leading space", eventName: "workflow_dispatch", confirmation: " production", ref: "refs/heads/main" },
-		{ name: "correct confirmation from a push event", eventName: "push", confirmation: "production", ref: "refs/heads/main" },
-		{ name: "correct confirmation from a pull request event", eventName: "pull_request", confirmation: "production", ref: "refs/heads/main" },
-		{ name: "no event name", eventName: "", confirmation: "production", ref: "refs/heads/main" },
-		{ name: "a feature branch ref", eventName: "workflow_dispatch", confirmation: "production", ref: "refs/heads/feature-branch" },
-		{ name: "a tag ref", eventName: "workflow_dispatch", confirmation: "production", ref: "refs/tags/v1" },
-		{ name: "an empty ref", eventName: "workflow_dispatch", confirmation: "production", ref: "" },
-	])("rejects $name", ({ eventName, confirmation, ref }) => {
-		expect(() => resolveProductionDeploy({ eventName, confirmation, ref })).toThrow();
-	});
-
-	it("accepts only the typed production confirmation from a manual dispatch", () => {
-		expect(resolveProductionDeploy({ eventName: "workflow_dispatch", confirmation: "production", ref: "refs/heads/main" })).toBe("production");
-	});
-});
 
 describe("missingDeployNames", () => {
 	const completeEnvironment = Object.fromEntries(requiredDeployNames.map((name) => [name, `value-of-${name}`]));

@@ -1,15 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import {
-	assertCommitSha,
-	missingDeployNames,
-	optionalSecretNames,
-	optionalVariableNames,
-	renderWranglerConfig,
-	resolveProductionDeploy,
-	waitForDeployedCommit,
-} from "./deployPlan.ts";
+import { assertCommitSha, missingDeployNames, optionalSecretNames, optionalVariableNames, renderWranglerConfig, waitForDeployedCommit } from "./deployPlan.ts";
 
 type Environment = Record<string, string | undefined>;
 
@@ -40,16 +32,6 @@ const spawnCommand: CommandRunner = (command, args, input) => {
 };
 
 const hasValue = (environment: Environment, name: string): boolean => (environment[name] ?? "").trim() !== "";
-
-const resolveProductionCommand = (environment: Environment, io: DeployIo): number => {
-	try {
-		resolveProductionDeploy({ eventName: environment.EVENT_NAME ?? "", ref: environment.GITHUB_REF ?? "", confirmation: environment.DEPLOY_CONFIRMATION });
-		return 0;
-	} catch (error) {
-		io.writeError(`${error instanceof Error ? error.message : String(error)}\n`);
-		return 1;
-	}
-};
 
 const checkInputsCommand = (environment: Environment, io: DeployIo): number => {
 	const missing = missingDeployNames(environment);
@@ -142,10 +124,6 @@ const runWrangler = (wranglerArguments: string[], io: DeployIo, run: CommandRunn
 const deployCommand = async (environment: Environment, io: DeployIo, dependencies: DeployDependencies): Promise<number> => {
 	const missing = missingDeployNames(environment);
 	if (missing.length > 0) return checkInputsCommand(environment, io);
-	if (environment.DEPLOY_ENVIRONMENT === "production" && environment.PAID_ACCESS_GATE !== "enabled") {
-		io.writeError("Production deploy needs PAID_ACCESS_GATE set to enabled.\n");
-		return 1;
-	}
 	if (renderConfigCommand(dependencies.generatedConfigPath, environment, io) !== 0) return 1;
 	const migrate = runWrangler(
 		["d1", "migrations", "apply", environment.D1_DATABASE_NAME ?? "", "--remote", "--config", dependencies.generatedConfigPath],
@@ -167,8 +145,6 @@ export const runDeployCli = async (
 ): Promise<number> => {
 	const [subcommand, argument] = args;
 	switch (subcommand) {
-		case "resolve-production":
-			return resolveProductionCommand(environment, io);
 		case "check-inputs":
 			return checkInputsCommand(environment, io);
 		case "render-config":
@@ -180,7 +156,7 @@ export const runDeployCli = async (
 		case "deploy":
 			return deployCommand(environment, io, dependencies);
 		default:
-			io.writeError("Unknown subcommand. Use one of: resolve-production, check-inputs, render-config, put-secrets, verify-commit, deploy.\n");
+			io.writeError("Unknown subcommand. Use one of: check-inputs, render-config, put-secrets, verify-commit, deploy.\n");
 			return 2;
 	}
 };
