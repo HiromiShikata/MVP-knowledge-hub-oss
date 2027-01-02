@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DomainError } from "../../../domain/usecase/DomainError";
-import { errorResponse } from "./http";
+import { errorResponse, readInput } from "./http";
 
 describe("errorResponse", () => {
 	it.each([
@@ -28,5 +28,49 @@ describe("errorResponse", () => {
 
 		expect(response.status).toBe(status);
 		expect(await response.json()).toEqual(body);
+	});
+});
+
+const maximumBodyBytes = 1_000_000;
+
+const streamedRequest = (chunkCount: number, chunkBytes: number) => {
+	const pulled = { chunks: 0 };
+	const chunk = new TextEncoder().encode("a".repeat(chunkBytes));
+	const body = new ReadableStream<Uint8Array>({
+		pull(controller) {
+			if (pulled.chunks >= chunkCount) {
+				controller.close();
+				return;
+			}
+			pulled.chunks += 1;
+			controller.enqueue(chunk);
+		},
+	});
+	const request = new Request("https://example.com/api/sessions", { method: "POST", body, duplex: "half" } as RequestInit);
+	return { request, pulled, chunkCount };
+};
+
+describe("readInput", () => {
+	it.each([
+		{ name: "an object within the limit", body: '{"email":"a@example.com"}', input: { email: "a@example.com" } },
+		{ name: "an empty body", body: "", input: {} },
+	])("accepts $name", async ({ body, input }) => {
+		expect(await readInput(new Request("https://example.com/api/sessions", { method: "POST", body }))).toEqual(input);
+	});
+
+	it("rejects a body whose UTF-8 size exceeds the limit even when its character count does not", async () => {
+		const body = `{"value":"${"é".repeat(600_000)}"}`;
+
+		await expect(readInput(new Request("https://example.com/api/sessions", { method: "POST", body }))).rejects.toMatchObject({
+			code: "invalid_input",
+		});
+	});
+
+	it("stops reading a streamed body once it exceeds the limit", async () => {
+		const { request, pulled, chunkCount } = streamedRequest(20, 100_000);
+
+		await expect(readInput(request)).rejects.toMatchObject({ code: "invalid_input" });
+		expect(pulled.chunks).toBeLessThan(chunkCount);
+		expect(pulled.chunks * 100_000).toBeLessThanOrEqual(maximumBodyBytes + 2 * 100_000);
 	});
 });
