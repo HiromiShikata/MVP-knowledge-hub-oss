@@ -14,10 +14,11 @@ const fakeFetch = (respond: (captured: Captured) => Response, captured: Captured
 const jsonResponse = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 
 describe("StripePaymentGateway.createCheckoutSession", () => {
-	it("posts a card-only subscription checkout with the tenant, plan, locale, return URLs and idempotency key", async () => {
+	it("posts a card subscription checkout with the tax rate, tenant, plan, locale, return URLs and idempotency key", async () => {
 		const captured: Captured[] = [];
 		const gateway = new StripePaymentGateway(
 			"sk_test_unit",
+			"txr_test_unit",
 			fakeFetch(() => jsonResponse({ id: "cs_1", url: "https://checkout.stripe.com/c/pay/cs_1" }), captured),
 		);
 
@@ -46,6 +47,7 @@ describe("StripePaymentGateway.createCheckoutSession", () => {
 			"allowed_payment_method_types[0]": "card",
 			"line_items[0][price]": "price_1",
 			"line_items[0][quantity]": "1",
+			"line_items[0][tax_rates][0]": "txr_test_unit",
 			success_url: "https://app.example.test/billing/success",
 			cancel_url: "https://app.example.test/billing/cancel",
 			"metadata[tenant_id]": "tenant-1",
@@ -60,6 +62,7 @@ describe("StripePaymentGateway.createCheckoutSession", () => {
 		let attempts = 0;
 		const gateway = new StripePaymentGateway(
 			"sk_test_unit",
+			"txr_test_unit",
 			fakeFetch(() => {
 				attempts += 1;
 				return attempts === 1
@@ -86,6 +89,7 @@ describe("StripePaymentGateway.createCheckoutSession", () => {
 		const captured: Captured[] = [];
 		const gateway = new StripePaymentGateway(
 			"sk_test_unit",
+			"txr_test_unit",
 			fakeFetch(() => jsonResponse({ error: { message: "request in progress" } }, 409), captured),
 		);
 
@@ -106,6 +110,7 @@ describe("StripePaymentGateway.createCheckoutSession", () => {
 		const captured: Captured[] = [];
 		const gateway = new StripePaymentGateway(
 			"sk_test_unit",
+			"txr_test_unit",
 			fakeFetch(() => jsonResponse({ error: { message: "secret detail" } }, status), captured),
 		);
 		await expect(
@@ -127,6 +132,7 @@ describe("StripePaymentGateway.createCustomerPortalSession", () => {
 		const captured: Captured[] = [];
 		const gateway = new StripePaymentGateway(
 			"sk_test_unit",
+			"txr_test_unit",
 			fakeFetch(() => jsonResponse({ id: "bps_1", url: "https://billing.stripe.com/p/session/bps_1" }), captured),
 		);
 
@@ -151,6 +157,7 @@ describe("StripePaymentGateway.cancelSubscription", () => {
 		const captured: Captured[] = [];
 		const gateway = new StripePaymentGateway(
 			"sk_test_unit",
+			"txr_test_unit",
 			fakeFetch(() => jsonResponse({ id: "sub_2", status: "canceled" }), captured),
 		);
 
@@ -164,6 +171,7 @@ describe("StripePaymentGateway.cancelSubscription", () => {
 	it("throws when Stripe refuses the cancellation", async () => {
 		const gateway = new StripePaymentGateway(
 			"sk_test_unit",
+			"txr_test_unit",
 			fakeFetch(() => jsonResponse({}, 500), []),
 		);
 		await expect(gateway.cancelSubscription("sub_2")).rejects.toThrow("Stripe request failed: /v1/subscriptions 500");
@@ -175,6 +183,7 @@ describe("StripePaymentGateway.retrieveSubscription", () => {
 		const captured: Captured[] = [];
 		const gateway = new StripePaymentGateway(
 			"sk_test_unit",
+			"txr_test_unit",
 			fakeFetch(
 				() =>
 					jsonResponse({
