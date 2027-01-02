@@ -64,6 +64,7 @@ const createFixture = (options: { isOpen?: boolean; registeredEmails?: string[];
 			const index = requests.findIndex((request) => request.id === id);
 			if (index >= 0) requests.splice(index, 1);
 		},
+		deleteExpiredUnconfirmed: async () => {},
 		complete: async (completion) => {
 			if (options.failCompletion) throw new Error("E_COMPLETION_FAILED");
 			const request = requests.find((candidate) => candidate.id === completion.requestId);
@@ -89,6 +90,7 @@ const createFixture = (options: { isOpen?: boolean; registeredEmails?: string[];
 		insert: async (attempt) => {
 			attempts.push({ keyHash: attempt.keyHash, createdAt: attempt.createdAt });
 		},
+		deleteCreatedBefore: async () => {},
 	};
 	const auditRepository: AuditLogRepository = {
 		insert: async (log) => {
