@@ -13,8 +13,6 @@ import type { MeResponse } from "./output";
 import { TwoFactorUseCase } from "./TwoFactorUseCase";
 
 export const sessionLifetimeSeconds = 12 * 60 * 60;
-export const maximumPasswordLoginFailures = 5;
-export const passwordLoginLockSeconds = 900;
 
 export class SessionUseCase {
 	constructor(
@@ -29,15 +27,8 @@ export class SessionUseCase {
 	> {
 		const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
 		const password = typeof input.password === "string" ? input.password : "";
-		const now = this.clock.now();
-		const lockedUntil = new Date(now.getTime() + passwordLoginLockSeconds * 1000).toISOString();
-		const attempts = this.repositories.passwordLoginAttempts;
-		if (!attempts) throw new Error("password login attempt repository is not configured");
-		const reservation = await attempts.reserveAttempt(email, now.toISOString(), maximumPasswordLoginFailures, lockedUntil);
-		if (reservation.outcome === "locked") throw new DomainError("password_login_locked", [], { lockedUntil: reservation.lockedUntil });
 		const user = await this.repositories.users.findByEmail(email);
 		if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) throw new DomainError("invalid_credentials");
-		await attempts.clearFailures(email);
 		const current = await this.currentUserOf(user.id);
 		if (!current) throw new DomainError("invalid_credentials");
 		const twoFactors = this.repositories.twoFactors;

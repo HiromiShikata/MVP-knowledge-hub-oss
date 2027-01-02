@@ -15,23 +15,25 @@ import { createD1Repositories } from "../../repository/createD1Repositories";
 import { D1BillingRepository } from "../../repository/D1BillingRepository";
 import { type BillingEnvironment, handleBilling } from "./billingEndpoint";
 import { errorResponse, json, noContent, pageParameters, readInput, sessionCookie, sessionToken } from "./http";
+import { enforceLoginAttemptLimit, type LoginRateLimitEnvironment } from "./loginRateLimit";
 import { handlePasswordReset } from "./passwordReset";
 import { handleSignUpPublic, handleSignUpSettings } from "./signUpRoutes";
 import { handleStripeWebhook } from "./stripeWebhook";
 import { tenantRoutes } from "./tenantRoutes";
 
-export type ApiEnvironment = BillingEnvironment & {
-	GIT_COMMIT?: string;
-	EMAIL?: SendEmail;
-	MAIL_SENDER_ADDRESS?: string;
-	OPERATOR_EMAIL_ADDRESS?: string;
-	AI?: Ai;
-	PUBLIC_APP_URL?: string;
-	PAID_ACCESS_GATE?: string;
-	PASSWORD_RESET_ENABLED?: string;
-	SECRET_ENCRYPTION_KEY?: string;
-	CONTRACT_END_ENABLED?: string;
-};
+export type ApiEnvironment = BillingEnvironment &
+	LoginRateLimitEnvironment & {
+		GIT_COMMIT?: string;
+		EMAIL?: SendEmail;
+		MAIL_SENDER_ADDRESS?: string;
+		OPERATOR_EMAIL_ADDRESS?: string;
+		AI?: Ai;
+		PUBLIC_APP_URL?: string;
+		PAID_ACCESS_GATE?: string;
+		PASSWORD_RESET_ENABLED?: string;
+		SECRET_ENCRYPTION_KEY?: string;
+		CONTRACT_END_ENABLED?: string;
+	};
 
 const requireSameOrigin = (request: Request, url: URL) => {
 	const origin = request.headers.get("origin");
@@ -41,7 +43,9 @@ const requireSameOrigin = (request: Request, url: URL) => {
 const handlePublic = async (request: Request, url: URL, repositories: Repositories, clock: Clock, environment: ApiEnvironment) => {
 	if (url.pathname === "/api/stripe/webhook" && request.method === "POST") return handleStripeWebhook(request, environment, clock);
 	if (url.pathname === "/api/sessions" && request.method === "POST") {
-		const result = await new SessionUseCase(repositories, clock).create(await readInput(request));
+		const input = await readInput(request);
+		await enforceLoginAttemptLimit(request, input, environment);
+		const result = await new SessionUseCase(repositories, clock).create(input);
 		if (result.kind === "second_factor_required")
 			return json({ secondFactorRequired: true, challengeToken: result.challengeToken, challengeExpiresAt: result.challengeExpiresAt });
 		return json({ user: toMeResponse(result.current) }, 201, { "set-cookie": sessionCookie(request, result.token) });

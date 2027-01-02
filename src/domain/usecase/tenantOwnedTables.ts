@@ -42,5 +42,4 @@ export const globalTables = [
 	"tenant_data_deletions",
 	"sign_up_settings",
 	"sign_up_attempts",
-	"password_login_attempts",
 ] as const;

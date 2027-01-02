@@ -5,6 +5,8 @@ import { errorResponse, readInput } from "./http";
 describe("errorResponse", () => {
 	it.each([
 		{ name: "code only", error: new DomainError("forbidden"), status: 403, body: { error: "forbidden" } },
+		{ name: "login rate limit", error: new DomainError("login_rate_limited"), status: 429, body: { error: "login_rate_limited" } },
+		{ name: "rate limit unavailable", error: new DomainError("rate_limit_unavailable"), status: 503, body: { error: "rate_limit_unavailable" } },
 		{
 			name: "rows",
 			error: new DomainError("invalid_csv", [{ line: 2, code: "bad" }]),

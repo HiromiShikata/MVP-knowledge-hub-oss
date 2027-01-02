@@ -6,6 +6,9 @@ import { hashSecretToken } from "../../../domain/password/secretToken";
 import { createRecordingSendEmail } from "../../mail/sendEmail.testSupport";
 import { jsonRequest, sessionCookie } from "./api.testSupport";
 import { handleApiRequest } from "./index";
+import type { LoginRateLimitEnvironment } from "./loginRateLimit";
+
+const loginRateLimits = env as unknown as LoginRateLimitEnvironment;
 
 const appOrigin = "https://app.example.com";
 const oldPassword = "ExampleOnlyPassword!2026";
@@ -43,6 +46,8 @@ const environmentWith = (recording: ReturnType<typeof createRecordingSendEmail>)
 	MAIL_SENDER_ADDRESS: "sender@example.com",
 	PUBLIC_APP_URL: appOrigin,
 	PASSWORD_RESET_ENABLED: "true",
+	LOGIN_ATTEMPT_BY_ADDRESS_AND_EMAIL_RATE_LIMIT: loginRateLimits.LOGIN_ATTEMPT_BY_ADDRESS_AND_EMAIL_RATE_LIMIT,
+	LOGIN_ATTEMPT_BY_ADDRESS_RATE_LIMIT: loginRateLimits.LOGIN_ATTEMPT_BY_ADDRESS_RATE_LIMIT,
 });
 
 const callApi = async (recording: ReturnType<typeof createRecordingSendEmail>, path: string, method: string, body?: unknown, cookie?: string) => {

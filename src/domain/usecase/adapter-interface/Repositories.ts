@@ -2,7 +2,6 @@ import type { AccountInvitationRepository } from "./AccountInvitationRepository"
 import type { AuditLogRepository } from "./AuditLogRepository";
 import type { KnowledgeRepository } from "./KnowledgeRepository";
 import type { OrganizationRepository } from "./OrganizationRepository";
-import type { PasswordLoginAttemptRepository } from "./PasswordLoginAttemptRepository";
 import type { RoleRepository } from "./RoleRepository";
 import type { SecondFactorChallengeRepository } from "./SecondFactorChallengeRepository";
 import type { SessionRepository } from "./SessionRepository";
@@ -25,5 +24,4 @@ export type Repositories = {
 	backupCodes?: UserBackupCodeRepository;
 	secondFactorChallenges?: SecondFactorChallengeRepository;
 	twoFactorPolicies?: TenantTwoFactorPolicyRepository;
-	passwordLoginAttempts?: PasswordLoginAttemptRepository;
 };
