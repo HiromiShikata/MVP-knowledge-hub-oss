@@ -102,7 +102,7 @@ const createFakes = (
 		storedRecords?: KnowledgeQuestionRecord[];
 	} = {},
 ) => {
-	const saved: { question: KnowledgeQuestion; citations: { citationNumber: number; versionId: string }[] }[] = [];
+	const saved: { question: KnowledgeQuestion; citations: { citationNumber: number; versionId: string }[]; evidenceOrganizationIds: string[] }[] = [];
 	const calls = { generator: 0, search: 0 };
 	const quotaEntries: QuotaEntry[] = [...(options.quotaEntries ?? [])];
 	const questions: KnowledgeQuestion[] = [];
@@ -130,18 +130,18 @@ const createFakes = (
 			}
 			return options.hits ?? [hit];
 		},
-		insertQuestion: async (question, citations) => {
+		insertQuestion: async (question, citations, evidenceOrganizationIds) => {
 			questions.push(question);
-			saved.push({ question, citations });
+			saved.push({ question, citations, evidenceOrganizationIds });
 		},
 		listQuestionsByUser: async (tenantId, userId) => {
 			const hits = options.hits ?? [hit];
 			const fromSaved = saved
 				.filter(({ question }) => question.tenantId === tenantId && question.userId === userId)
 				.map(
-					({ question, citations }): KnowledgeQuestionRecord => ({
+					({ question, citations, evidenceOrganizationIds }): KnowledgeQuestionRecord => ({
 						question,
-						evidenceOrganizationIds: [...new Set(hits.map((candidate) => candidate.organizationId))],
+						evidenceOrganizationIds,
 						citations: citations.map((citation) => {
 							const source = hits.find((candidate) => candidate.versionId === citation.versionId) ?? hit;
 							return {
@@ -435,7 +435,9 @@ describe("KnowledgeQuestionUseCase.history with documents used for generation", 
 
 		const history = await usecase.history(readerWith(["org-a", "org-b"]), tenant, 10, 0);
 
-		expect(history.items).toEqual([expect.objectContaining({ withheld: false, answer: "返品は受け付けません [1]", citations: [expect.objectContaining({ sourceId: "source-a" })] })]);
+		expect(history.items).toEqual([
+			expect.objectContaining({ withheld: false, answer: "返品は受け付けません [1]", citations: [expect.objectContaining({ sourceId: "source-a" })] }),
+		]);
 	});
 
 	it("withholds an answer when a document used to generate it, though not cited, is outside the reader's scope", async () => {

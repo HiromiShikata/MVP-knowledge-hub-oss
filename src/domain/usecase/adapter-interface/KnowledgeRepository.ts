@@ -40,6 +40,8 @@ export type KnowledgeCitationRecord = {
 
 export type KnowledgeQuestionRecord = {
 	question: KnowledgeQuestion;
+	/** Organizations of every document the answer was generated from; null for records saved before this was recorded. */
+	evidenceOrganizationIds: string[] | null;
 	citations: KnowledgeCitationRecord[];
 };
 
@@ -60,7 +62,7 @@ export interface KnowledgeRepository {
 		likeTerms: string[];
 		limit: number;
 	}): Promise<KnowledgeSearchHit[]>;
-	insertQuestion(question: KnowledgeQuestion, citations: KnowledgeAnswerCitation[]): Promise<void>;
+	insertQuestion(question: KnowledgeQuestion, citations: KnowledgeAnswerCitation[], evidenceOrganizationIds: string[]): Promise<void>;
 	listQuestionsByUser(tenantId: string, userId: string, limit: number, offset: number): Promise<{ items: KnowledgeQuestionRecord[]; total: number }>;
 	reserveQuestionQuota(entry: { id: string; tenantId: string; countedAt: string }, period: QuestionQuotaPeriod, limit: number): Promise<boolean>;
 	releaseQuestionQuota(id: string): Promise<void>;
