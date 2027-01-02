@@ -3,7 +3,9 @@ import { DomainError } from "../../../domain/usecase/DomainError";
 import { toBillingEvent } from "../../payment/stripe/stripeEvent";
 import { verifyStripeSignature } from "../../payment/stripe/verifyStripeSignature";
 import { type BillingEnvironment, billingUseCaseFor } from "./billingEndpoint";
-import { json } from "./http";
+import { json, readBoundedText } from "./http";
+
+const maximumWebhookPayloadBytes = 1_000_000;
 
 const parseEventJson = (payload: string): unknown => {
 	try {
@@ -15,7 +17,7 @@ const parseEventJson = (payload: string): unknown => {
 
 export const handleStripeWebhook = async (request: Request, environment: BillingEnvironment, clock: Clock) => {
 	if (!environment.STRIPE_WEBHOOK_SECRET) throw new DomainError("billing_not_configured", [], { setting: "STRIPE_WEBHOOK_SECRET" });
-	const payload = await request.text();
+	const payload = await readBoundedText(request, maximumWebhookPayloadBytes);
 	const valid = await verifyStripeSignature({
 		payload,
 		header: request.headers.get("stripe-signature") ?? "",
