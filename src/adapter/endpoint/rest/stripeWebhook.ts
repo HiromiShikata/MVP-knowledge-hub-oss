@@ -5,7 +5,7 @@ import { verifyStripeSignature } from "../../payment/stripe/verifyStripeSignatur
 import { type BillingEnvironment, billingUseCaseFor } from "./billingEndpoint";
 import { json, readBoundedText } from "./http";
 
-const maximumWebhookPayloadBytes = 1_000_000;
+const maximumWebhookPayloadBytes = 5_000_000;
 
 const parseEventJson = (payload: string): unknown => {
 	try {

@@ -50,7 +50,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	sign_up_used: 410,
 };
 
-const maximumBodyBytes = 1_000_000;
+const maximumBodyCharacters = 1_000_000;
+const maximumBodyBytes = maximumBodyCharacters * 3;
 
 export const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
 	new Response(JSON.stringify(data), {
@@ -89,6 +90,7 @@ export const readBoundedText = async (request: Request, maximumBytes: number): P
 
 export const readInput = async (request: Request): Promise<Input> => {
 	const text = await readBoundedText(request, maximumBodyBytes);
+	if (text.length > maximumBodyCharacters) throw new DomainError("invalid_input");
 	if (text === "") return {};
 	try {
 		const value: unknown = JSON.parse(text);

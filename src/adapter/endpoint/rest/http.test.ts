@@ -33,7 +33,7 @@ describe("errorResponse", () => {
 	});
 });
 
-const maximumBodyBytes = 1_000_000;
+const maximumBodyBytes = 3_000_000;
 
 const streamedRequest = (chunkCount: number, chunkBytes: number) => {
 	const pulled = { chunks: 0 };
@@ -60,8 +60,15 @@ describe("readInput", () => {
 		expect(await readInput(new Request("https://example.com/api/sessions", { method: "POST", body }))).toEqual(input);
 	});
 
-	it("rejects a body whose UTF-8 size exceeds the limit even when its character count does not", async () => {
-		const body = `{"value":"${"é".repeat(600_000)}"}`;
+	it("accepts a body whose UTF-8 size exceeds the character limit but whose character count is within it", async () => {
+		const body = `{"value":"${"é".repeat(400_000)}"}`;
+
+		expect(body.length).toBeLessThanOrEqual(1_000_000);
+		expect(await readInput(new Request("https://example.com/api/sessions", { method: "POST", body }))).toEqual({ value: "é".repeat(400_000) });
+	});
+
+	it("rejects a body with more than the character limit", async () => {
+		const body = `{"value":"${"a".repeat(1_000_000)}"}`;
 
 		await expect(readInput(new Request("https://example.com/api/sessions", { method: "POST", body }))).rejects.toMatchObject({
 			code: "invalid_input",
@@ -69,7 +76,7 @@ describe("readInput", () => {
 	});
 
 	it("stops reading a streamed body once it exceeds the limit", async () => {
-		const { request, pulled, chunkCount } = streamedRequest(20, 100_000);
+		const { request, pulled, chunkCount } = streamedRequest(40, 100_000);
 
 		await expect(readInput(request)).rejects.toMatchObject({ code: "invalid_input" });
 		expect(pulled.chunks).toBeLessThan(chunkCount);

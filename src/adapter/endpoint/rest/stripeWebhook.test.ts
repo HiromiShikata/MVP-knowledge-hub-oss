@@ -24,7 +24,7 @@ const streamedRequest = (chunkCount: number, chunkBytes: number) => {
 
 describe("handleStripeWebhook", () => {
 	it("rejects an oversized payload as invalid input before reading all of it", async () => {
-		const { request, pulled, chunkCount } = streamedRequest(20, 100_000);
+		const { request, pulled, chunkCount } = streamedRequest(60, 100_000);
 
 		await expect(handleStripeWebhook(request, environment, clock)).rejects.toMatchObject({ code: "invalid_input" });
 		expect(pulled.chunks).toBeLessThan(chunkCount);
