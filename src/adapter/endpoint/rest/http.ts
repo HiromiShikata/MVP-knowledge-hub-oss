@@ -38,6 +38,7 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	invalid_second_factor_code: 401,
 	second_factor_challenge_invalid: 401,
 	second_factor_locked: 429,
+	password_login_locked: 429,
 	two_factor_already_enabled: 409,
 	two_factor_not_enabled: 409,
 	two_factor_enrollment_missing: 409,
