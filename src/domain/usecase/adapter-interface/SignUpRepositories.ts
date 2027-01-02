@@ -18,6 +18,7 @@ export interface SignUpRequestRepository {
 	findByTokenHash(tokenHash: string): Promise<SignUpRequest | null>;
 	insert(request: SignUpRequest): Promise<void>;
 	delete(id: string): Promise<void>;
+	deleteExpiredUnconfirmed(now: string): Promise<void>;
 	complete(completion: SignUpCompletion): Promise<boolean>;
 }
 
@@ -29,6 +30,7 @@ export interface SignUpSettingRepository {
 export interface SignUpAttemptRepository {
 	countSince(keyHash: string, since: string): Promise<number>;
 	insert(attempt: { id: string; keyHash: string; createdAt: string }): Promise<void>;
+	deleteCreatedBefore(createdBefore: string): Promise<void>;
 }
 
 export type SignUpRepositories = {
