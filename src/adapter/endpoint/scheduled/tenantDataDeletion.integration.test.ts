@@ -1,6 +1,8 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { createRecordingSendEmail } from "../../mail/sendEmail.testSupport";
+import { D1SignUpAttemptRepository } from "../../repository/D1SignUpAttemptRepository";
+import { D1SignUpRequestRepository } from "../../repository/D1SignUpRequestRepository";
 import { seedTenant } from "../../repository/tenantDataSeed.testSupport";
 import { handleScheduled } from "./index";
 
@@ -62,5 +64,33 @@ describe("the daily tenant data deletion job", () => {
 		).resolves.toBeUndefined();
 
 		expect(await tenantExists("tenant-job-unconfigured")).toBe(true);
+	});
+
+	it("deletes expired sign-up records during the daily scheduled jobs", async () => {
+		const signUps = new D1SignUpRequestRepository(env.DB);
+		const attempts = new D1SignUpAttemptRepository(env.DB);
+		const createdAt = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+		const request = {
+			id: `scheduled-sign-up-${crypto.randomUUID()}`,
+			companyName: "Scheduled test company",
+			name: "Scheduled test owner",
+			email: `scheduled-${crypto.randomUUID()}@example.test`,
+			passwordHash: "password-hash",
+			tokenHash: `scheduled-token-${crypto.randomUUID()}`,
+			termsVersion: "2026-12-29",
+			consentedAt: createdAt,
+			expiresAt: createdAt,
+			usedAt: null,
+			tenantId: null,
+			createdAt,
+		};
+		const attempt = { id: `scheduled-attempt-${crypto.randomUUID()}`, keyHash: "scheduled-key", createdAt };
+		await signUps.insert(request);
+		await attempts.insert(attempt);
+
+		await handleScheduled({ DB: env.DB });
+
+		expect(await env.DB.prepare("SELECT id FROM sign_up_requests WHERE id=?").bind(request.id).first()).toBeNull();
+		expect(await env.DB.prepare("SELECT id FROM sign_up_attempts WHERE id=?").bind(attempt.id).first()).toBeNull();
 	});
 });
