@@ -44,6 +44,7 @@ type QuestionRow = {
 	question: string;
 	status: KnowledgeQuestionStatus;
 	answer: string | null;
+	evidence_organization_ids: string | null;
 	created_at: string;
 };
 
@@ -261,11 +262,20 @@ export class D1KnowledgeRepository implements KnowledgeRepository {
 		return [...hits.values()];
 	}
 
-	async insertQuestion(question: KnowledgeQuestion, citations: KnowledgeAnswerCitation[]) {
+	async insertQuestion(question: KnowledgeQuestion, citations: KnowledgeAnswerCitation[], evidenceOrganizationIds: string[]) {
 		await this.database.batch([
 			this.database
-				.prepare("INSERT INTO knowledge_questions (id,tenant_id,user_id,question,status,answer,created_at) VALUES (?,?,?,?,?,?,?)")
-				.bind(question.id, question.tenantId, question.userId, question.question, question.status, question.answer, question.createdAt),
+				.prepare("INSERT INTO knowledge_questions (id,tenant_id,user_id,question,status,answer,evidence_organization_ids,created_at) VALUES (?,?,?,?,?,?,?,?)")
+				.bind(
+					question.id,
+					question.tenantId,
+					question.userId,
+					question.question,
+					question.status,
+					question.answer,
+					JSON.stringify(evidenceOrganizationIds),
+					question.createdAt,
+				),
 			...citations.map((citation) =>
 				this.database
 					.prepare("INSERT INTO knowledge_answer_citations (id,tenant_id,question_id,citation_number,version_id) VALUES (?,?,?,?,?)")
@@ -308,6 +318,7 @@ export class D1KnowledgeRepository implements KnowledgeRepository {
 				answer: row.answer,
 				createdAt: row.created_at,
 			},
+			evidenceOrganizationIds: row.evidence_organization_ids === null ? null : (JSON.parse(row.evidence_organization_ids) as string[]),
 			citations: citationRows.results
 				.filter((citation) => citation.question_id === row.id)
 				.map(

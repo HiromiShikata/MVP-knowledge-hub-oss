@@ -6,7 +6,7 @@ import type { Tenant } from "../entity/Tenant";
 import type { AnswerGenerator } from "./adapter-interface/AnswerGenerator";
 import type { BillingRepository } from "./adapter-interface/BillingRepository";
 import type { Clock } from "./adapter-interface/Clock";
-import type { KnowledgeRepository, KnowledgeSearchHit } from "./adapter-interface/KnowledgeRepository";
+import type { KnowledgeQuestionRecord, KnowledgeRepository, KnowledgeSearchHit } from "./adapter-interface/KnowledgeRepository";
 import type { Repositories } from "./adapter-interface/Repositories";
 import type { CurrentUser } from "./CurrentUser";
 import { DomainError } from "./DomainError";
@@ -99,8 +99,10 @@ const createFakes = (
 		searchFailures?: number;
 		generate?: (call: number) => Promise<string>;
 		limitEnabled?: boolean;
+		storedRecords?: KnowledgeQuestionRecord[];
 	} = {},
 ) => {
+	const saved: { question: KnowledgeQuestion; citations: { citationNumber: number; versionId: string }[]; evidenceOrganizationIds: string[] }[] = [];
 	const calls = { generator: 0, search: 0 };
 	const quotaEntries: QuotaEntry[] = [...(options.quotaEntries ?? [])];
 	const questions: KnowledgeQuestion[] = [];
@@ -128,10 +130,35 @@ const createFakes = (
 			}
 			return options.hits ?? [hit];
 		},
-		insertQuestion: async (question) => {
+		insertQuestion: async (question, citations, evidenceOrganizationIds) => {
 			questions.push(question);
+			saved.push({ question, citations, evidenceOrganizationIds });
 		},
-		listQuestionsByUser: async () => ({ items: [], total: 0 }),
+		listQuestionsByUser: async (tenantId, userId) => {
+			const hits = options.hits ?? [hit];
+			const fromSaved = saved
+				.filter(({ question }) => question.tenantId === tenantId && question.userId === userId)
+				.map(
+					({ question, citations, evidenceOrganizationIds }): KnowledgeQuestionRecord => ({
+						question,
+						evidenceOrganizationIds,
+						citations: citations.map((citation) => {
+							const source = hits.find((candidate) => candidate.versionId === citation.versionId) ?? hit;
+							return {
+								citationNumber: citation.citationNumber,
+								versionId: source.versionId,
+								versionNumber: source.versionNumber,
+								title: source.title,
+								sourceId: source.sourceId,
+								organizationId: source.organizationId,
+								url: source.url,
+							};
+						}),
+					}),
+				);
+			const items = [...(options.storedRecords ?? []).filter((record) => record.question.userId === userId), ...fromSaved];
+			return { items, total: items.length };
+		},
 		reserveQuestionQuota: async (entry, period, limit) => {
 			if (countIn(entry.tenantId, period) >= limit) return false;
 			quotaEntries.push({ id: entry.id, tenantId: entry.tenantId, countedAt: entry.countedAt });
@@ -367,5 +394,89 @@ describe("KnowledgeQuestionUseCase with the question limit switched off", () => 
 		});
 
 		expect(await usecase.quota(ownerOf(), tenant)).toEqual({ limit: null, used: 0, remaining: null, resetAt: null });
+	});
+});
+
+const docA: KnowledgeSearchHit = {
+	versionId: "version-a",
+	sourceId: "source-a",
+	organizationId: "org-a",
+	url: "https://example.com/a",
+	versionNumber: 1,
+	title: "返品ルールA",
+	body: "返品は受け付けません",
+};
+const docB: KnowledgeSearchHit = {
+	versionId: "version-b",
+	sourceId: "source-b",
+	organizationId: "org-b",
+	url: "https://example.com/b",
+	versionNumber: 1,
+	title: "返品ルールB",
+	body: "返品の期限は30日です",
+};
+
+const readerWith = (viewableOrganizationIds: string[]): CurrentUser => {
+	const owner = ownerOf();
+	return {
+		...owner,
+		actor: {
+			...owner.actor,
+			roles: [{ id: "role-reader", isOwner: false, permissions: ["knowledge.read"] }],
+			viewableOrganizationIds,
+		},
+	};
+};
+
+describe("KnowledgeQuestionUseCase.history with documents used for generation", () => {
+	it("shows an answer while every document used to generate it stays in the reader's scope", async () => {
+		const { usecase } = createFakes({ hits: [docA, docB] });
+		await usecase.ask(readerWith(["org-a", "org-b"]), tenant, askInput);
+
+		const history = await usecase.history(readerWith(["org-a", "org-b"]), tenant, 10, 0);
+
+		expect(history.items).toEqual([
+			expect.objectContaining({ withheld: false, answer: "返品は受け付けません [1]", citations: [expect.objectContaining({ sourceId: "source-a" })] }),
+		]);
+	});
+
+	it("withholds an answer when a document used to generate it, though not cited, is outside the reader's scope", async () => {
+		const { usecase } = createFakes({ hits: [docA, docB] });
+		await usecase.ask(readerWith(["org-a", "org-b"]), tenant, askInput);
+
+		const history = await usecase.history(readerWith(["org-a"]), tenant, 10, 0);
+
+		expect(history.items).toEqual([expect.objectContaining({ withheld: true, answer: null, citations: [] })]);
+	});
+
+	it("withholds a question stored without the scope of the documents it used", async () => {
+		const legacy: KnowledgeQuestionRecord = {
+			question: {
+				id: "question-legacy",
+				tenantId: tenant.id,
+				userId: "owner-1",
+				question: "返品",
+				status: "answered",
+				answer: "返品は受け付けません",
+				createdAt: nowIso,
+			},
+			citations: [
+				{
+					citationNumber: 1,
+					versionId: docA.versionId,
+					versionNumber: 1,
+					title: docA.title,
+					sourceId: docA.sourceId,
+					organizationId: "org-a",
+					url: docA.url,
+				},
+			],
+			evidenceOrganizationIds: null,
+		};
+		const { usecase } = createFakes({ storedRecords: [legacy] });
+
+		const history = await usecase.history(readerWith(["org-a", "org-b"]), tenant, 10, 0);
+
+		expect(history.items).toEqual([expect.objectContaining({ id: "question-legacy", withheld: true, answer: null, citations: [] })]);
 	});
 });

@@ -36,6 +36,8 @@ export type DomainErrorCode =
 	| "invalid_second_factor_code"
 	| "second_factor_challenge_invalid"
 	| "second_factor_locked"
+	| "login_rate_limited"
+	| "rate_limit_unavailable"
 	| "two_factor_already_enabled"
 	| "two_factor_not_enabled"
 	| "two_factor_enrollment_missing"

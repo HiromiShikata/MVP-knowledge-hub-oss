@@ -38,6 +38,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	invalid_second_factor_code: 401,
 	second_factor_challenge_invalid: 401,
 	second_factor_locked: 429,
+	login_rate_limited: 429,
+	rate_limit_unavailable: 503,
 	two_factor_already_enabled: 409,
 	two_factor_not_enabled: 409,
 	two_factor_enrollment_missing: 409,
@@ -48,7 +50,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	sign_up_used: 410,
 };
 
-const maximumBodyBytes = 1_000_000;
+const maximumBodyCharacters = 1_000_000;
+const maximumBodyBytes = maximumBodyCharacters * 3;
 
 export const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
 	new Response(JSON.stringify(data), {
@@ -66,9 +69,28 @@ export const errorResponse = (error: unknown) => {
 	return json({ ...error.values, error: error.code, ...(error.rows.length > 0 ? { rows: error.rows } : {}) }, statusByCode[error.code]);
 };
 
+export const readBoundedText = async (request: Request, maximumBytes: number): Promise<string> => {
+	if (!request.body) return "";
+	const reader = request.body.getReader();
+	const decoder = new TextDecoder();
+	let receivedBytes = 0;
+	let text = "";
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		receivedBytes += value.byteLength;
+		if (receivedBytes > maximumBytes) {
+			await reader.cancel();
+			throw new DomainError("invalid_input");
+		}
+		text += decoder.decode(value, { stream: true });
+	}
+	return text + decoder.decode();
+};
+
 export const readInput = async (request: Request): Promise<Input> => {
-	const text = await request.text();
-	if (text.length > maximumBodyBytes) throw new DomainError("invalid_input");
+	const text = await readBoundedText(request, maximumBodyBytes);
+	if (text.length > maximumBodyCharacters) throw new DomainError("invalid_input");
 	if (text === "") return {};
 	try {
 		const value: unknown = JSON.parse(text);

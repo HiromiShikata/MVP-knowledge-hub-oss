@@ -91,7 +91,7 @@ export class KnowledgeQuestionUseCase {
 			});
 			const evidence = selectEvidence(terms, hits);
 			if (evidence.length === 0) {
-				const response = await this.record(current, tenant, question, "no_evidence", null, []);
+				const response = await this.record(current, tenant, question, "no_evidence", null, [], []);
 				counted = true;
 				return response;
 			}
@@ -105,9 +105,10 @@ export class KnowledgeQuestionUseCase {
 			const raw = await this.answers.generate({ question, documents });
 			counted = true;
 			const parsed = parseCitedAnswer(raw, documents.length);
-			if (!parsed) return this.record(current, tenant, question, "no_evidence", null, []);
+			const evidenceOrganizationIds = organizationIdsOf(evidence);
+			if (!parsed) return this.record(current, tenant, question, "no_evidence", null, [], evidenceOrganizationIds);
 			const records = parsed.citationNumbers.map((number) => ({ number, hit: evidence[number - 1] }));
-			return this.record(current, tenant, question, "answered", parsed.answer, records);
+			return this.record(current, tenant, question, "answered", parsed.answer, records, evidenceOrganizationIds);
 		} finally {
 			if (reservation && !counted) await this.repositories.knowledge.releaseQuestionQuota(reservation.id);
 		}
@@ -145,8 +146,9 @@ export class KnowledgeQuestionUseCase {
 		const page = await this.repositories.knowledge.listQuestionsByUser(tenant.id, current.user.id, limit, offset);
 		return {
 			total: page.total,
-			items: page.items.map(({ question, citations }) => {
-				const visible = citations.every((citation) => isWithinScope(current.actor, tenant.id, [citation.organizationId]));
+			items: page.items.map(({ question, evidenceOrganizationIds, citations }) => {
+				const inScope = (organizationId: string) => isWithinScope(current.actor, tenant.id, [organizationId]);
+				const visible = (evidenceOrganizationIds?.every(inScope) ?? false) && citations.every((citation) => inScope(citation.organizationId));
 				if (!visible)
 					return {
 						id: question.id,
@@ -177,6 +179,7 @@ export class KnowledgeQuestionUseCase {
 		status: "answered" | "no_evidence",
 		answer: string | null,
 		records: { number: number; hit: KnowledgeSearchHit }[],
+		evidenceOrganizationIds: string[],
 	): Promise<KnowledgeAnswerResponse> {
 		const createdAt = this.clock.now().toISOString();
 		const saved: KnowledgeQuestion = { id: crypto.randomUUID(), tenantId: tenant.id, userId: current.user.id, question, status, answer, createdAt };
@@ -187,7 +190,7 @@ export class KnowledgeQuestionUseCase {
 			citationNumber: number,
 			versionId: hit.versionId,
 		}));
-		await this.repositories.knowledge.insertQuestion(saved, rows);
+		await this.repositories.knowledge.insertQuestion(saved, rows, evidenceOrganizationIds);
 		const citations: KnowledgeCitationResponse[] = records.map(({ number, hit }) => ({
 			number,
 			sourceId: hit.sourceId,
@@ -198,6 +201,8 @@ export class KnowledgeQuestionUseCase {
 		return { id: saved.id, status, answer, citations, createdAt };
 	}
 }
+
+const organizationIdsOf = (documents: KnowledgeSearchHit[]): string[] => [...new Set(documents.map((document) => document.organizationId))];
 
 const toCitationResponse = (citation: KnowledgeCitationRecord): KnowledgeCitationResponse => ({
 	number: citation.citationNumber,
