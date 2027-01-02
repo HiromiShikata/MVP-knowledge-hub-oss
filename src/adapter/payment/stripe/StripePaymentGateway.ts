@@ -14,6 +14,7 @@ const requireUrl = (body: unknown): string => {
 export class StripePaymentGateway implements PaymentGateway {
 	constructor(
 		private readonly secretKey: string,
+		private readonly taxRateId: string,
 		private readonly fetcher: typeof fetch = fetch,
 	) {}
 
@@ -25,6 +26,7 @@ export class StripePaymentGateway implements PaymentGateway {
 			"allowed_payment_method_types[0]": "card",
 			"line_items[0][price]": request.stripePriceId,
 			"line_items[0][quantity]": "1",
+			"line_items[0][tax_rates][0]": this.taxRateId,
 			success_url: request.successUrl,
 			cancel_url: request.cancelUrl,
 			"metadata[tenant_id]": request.tenantId,

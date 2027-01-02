@@ -12,13 +12,15 @@ import { json, readInput } from "./http";
 export type BillingEnvironment = {
 	DB: D1Database;
 	STRIPE_SECRET_KEY?: string;
+	STRIPE_TAX_RATE_ID?: string;
 	STRIPE_WEBHOOK_SECRET?: string;
 	PUBLIC_APP_URL?: string;
 };
 
 export const stripeGatewayFor = (environment: BillingEnvironment) => {
 	if (!environment.STRIPE_SECRET_KEY) throw new DomainError("billing_not_configured", [], { setting: "STRIPE_SECRET_KEY" });
-	return new StripePaymentGateway(environment.STRIPE_SECRET_KEY);
+	if (!environment.STRIPE_TAX_RATE_ID) throw new DomainError("billing_not_configured", [], { setting: "STRIPE_TAX_RATE_ID" });
+	return new StripePaymentGateway(environment.STRIPE_SECRET_KEY, environment.STRIPE_TAX_RATE_ID);
 };
 
 export const billingUseCaseFor = (environment: BillingEnvironment, clock: Clock) =>
