@@ -104,4 +104,26 @@ describe("D1 sign-up request repository completion", () => {
 			.all<{ status: string }>();
 		expect(owners.results).toEqual([{ status: "active" }]);
 	});
+
+	it("deletes only unconfirmed requests whose expiry has been reached", async () => {
+		const repository = new D1SignUpRequestRepository(env.DB);
+		const expired = newRequest(`expired-${crypto.randomUUID()}@example.com`);
+		const usable = newRequest(`usable-${crypto.randomUUID()}@example.com`);
+		const used = newRequest(`used-${crypto.randomUUID()}@example.com`);
+		await repository.insert(expired);
+		await repository.insert(usable);
+		await repository.insert(used);
+		await env.DB.prepare("UPDATE sign_up_requests SET expires_at=? WHERE id=?").bind("2027-01-01T11:59:59.999Z", expired.id).run();
+		await env.DB.prepare("UPDATE sign_up_requests SET expires_at=? WHERE id=?").bind("2027-01-01T12:00:00.001Z", usable.id).run();
+		await env.DB.prepare("UPDATE sign_up_requests SET expires_at=?,used_at=? WHERE id=?")
+			.bind("2027-01-01T11:59:59.999Z", "2027-01-01T11:30:00.000Z", used.id)
+			.run();
+
+		await repository.deleteExpiredUnconfirmed("2027-01-01T12:00:00.000Z");
+
+		const stored = await env.DB.prepare("SELECT id FROM sign_up_requests WHERE id IN (?,?,?) ORDER BY id")
+			.bind(expired.id, usable.id, used.id)
+			.all<{ id: string }>();
+		expect(stored.results).toEqual([used.id, usable.id].sort().map((id) => ({ id })));
+	});
 });

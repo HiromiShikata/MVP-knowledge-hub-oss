@@ -17,4 +17,8 @@ export class D1SignUpAttemptRepository implements SignUpAttemptRepository {
 			.bind(attempt.id, attempt.keyHash, attempt.createdAt)
 			.run();
 	}
+
+	async deleteCreatedBefore(createdBefore: string) {
+		await this.database.prepare("DELETE FROM sign_up_attempts WHERE created_at < ?").bind(createdBefore).run();
+	}
 }

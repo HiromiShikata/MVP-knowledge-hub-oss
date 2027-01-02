@@ -65,6 +65,10 @@ export class D1SignUpRequestRepository implements SignUpRequestRepository {
 		await this.database.prepare("DELETE FROM sign_up_requests WHERE id=? AND used_at IS NULL").bind(id).run();
 	}
 
+	async deleteExpiredUnconfirmed(now: string) {
+		await this.database.prepare("DELETE FROM sign_up_requests WHERE used_at IS NULL AND expires_at <= ?").bind(now).run();
+	}
+
 	async complete(completion: SignUpCompletion) {
 		const { requestId, usedAt, tenant, ownerRole, owner, auditLog } = completion;
 		const guard = "EXISTS (SELECT 1 FROM sign_up_requests WHERE id=? AND used_at=? AND tenant_id=?)";
