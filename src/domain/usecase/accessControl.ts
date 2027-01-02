@@ -40,6 +40,6 @@ export const requireGrantableRoles = (actor: Actor, tenantId: string, roles: Rol
 
 export const recordAuditLog = (
 	auditLogs: AuditLogRepository,
-	entry: { tenantId: string; actorUserId: string; action: AuditAction; targetType: string; targetId: string; targetLabel: string },
+	entry: { tenantId: string; actorUserId: string | null; action: AuditAction; targetType: string; targetId: string; targetLabel: string },
 	clock: Clock,
 ) => auditLogs.insert({ ...entry, id: crypto.randomUUID(), createdAt: clock.now().toISOString() });

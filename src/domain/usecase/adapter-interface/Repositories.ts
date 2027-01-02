@@ -5,7 +5,9 @@ import type { OrganizationRepository } from "./OrganizationRepository";
 import type { RoleRepository } from "./RoleRepository";
 import type { SecondFactorChallengeRepository } from "./SecondFactorChallengeRepository";
 import type { SessionRepository } from "./SessionRepository";
+import type { SsoTransactionRepository } from "./SsoTransactionRepository";
 import type { TenantRepository } from "./TenantRepository";
+import type { TenantSsoConfigurationRepository } from "./TenantSsoConfigurationRepository";
 import type { TenantTwoFactorPolicyRepository } from "./TenantTwoFactorPolicyRepository";
 import type { UserBackupCodeRepository } from "./UserBackupCodeRepository";
 import type { UserRepository } from "./UserRepository";
@@ -24,4 +26,6 @@ export type Repositories = {
 	backupCodes?: UserBackupCodeRepository;
 	secondFactorChallenges?: SecondFactorChallengeRepository;
 	twoFactorPolicies?: TenantTwoFactorPolicyRepository;
+	tenantSsoConfigurations?: TenantSsoConfigurationRepository;
+	ssoTransactions?: SsoTransactionRepository;
 };

@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS tenant_sso_configurations (tenant_id TEXT PRIMARY KEY, issuer TEXT NOT NULL, client_id TEXT NOT NULL, client_secret_ciphertext TEXT NOT NULL, email_domain TEXT NOT NULL UNIQUE, sso_only INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sso_transactions (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, state_hash TEXT NOT NULL, browser_hash TEXT NOT NULL, nonce_hash TEXT NOT NULL, code_verifier_ciphertext TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, consented_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS sso_transactions_state_hash ON sso_transactions(state_hash);

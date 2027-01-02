@@ -11,6 +11,13 @@ describe("tenant data policy", () => {
 		expect(Object.keys(tenantTablePolicies).sort()).toEqual([...tenantOwnedTables].sort());
 	});
 
+	it.each([
+		{ table: "tenant_sso_configurations", scope: "tenant_column" },
+		{ table: "sso_transactions", scope: "tenant_column" },
+	] as const)("keeps $table out of the export and deletes it by its tenant_id column", ({ table, scope }) => {
+		expect(tenantTablePolicies[table]).toMatchObject({ exported: false, scope });
+	});
+
 	it("keeps credentials, sessions and checkout links out of the export", () => {
 		const exported = Object.values(tenantTablePolicies).filter((policy) => policy.exported);
 		for (const policy of exported) {

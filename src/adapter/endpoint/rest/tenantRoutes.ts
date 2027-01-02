@@ -9,6 +9,7 @@ import type { Input } from "../../../domain/usecase/input";
 import { OrganizationImportUseCase } from "../../../domain/usecase/OrganizationImportUseCase";
 import { OrganizationUseCase } from "../../../domain/usecase/OrganizationUseCase";
 import { RoleUseCase } from "../../../domain/usecase/RoleUseCase";
+import { SsoConfigurationUseCase } from "../../../domain/usecase/SsoConfigurationUseCase";
 import { TenantDataExportUseCase } from "../../../domain/usecase/TenantDataExportUseCase";
 import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
 import { TwoFactorUseCase } from "../../../domain/usecase/TwoFactorUseCase";
@@ -41,6 +42,29 @@ const paged = <Item>(url: URL, items: Item[]) => {
 };
 
 export const tenantRoutes: Route[] = [
+	[
+		"GET",
+		/^sso$/,
+		async ({ repositories, clock, current, tenant, environment }) =>
+			json(
+				await new SsoConfigurationUseCase(repositories, clock, new WebCryptoAesGcmSecretCipher(() => environment.SECRET_ENCRYPTION_KEY)).getConfiguration(
+					current,
+					tenant,
+				),
+			),
+	],
+	[
+		"PUT",
+		/^sso$/,
+		async ({ repositories, clock, current, tenant, input, environment }) =>
+			json(
+				await new SsoConfigurationUseCase(repositories, clock, new WebCryptoAesGcmSecretCipher(() => environment.SECRET_ENCRYPTION_KEY)).saveConfiguration(
+					current,
+					tenant,
+					input,
+				),
+			),
+	],
 	[
 		"GET",
 		/^two-factor-policy$/,

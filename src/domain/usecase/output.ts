@@ -76,8 +76,12 @@ export type AuditAction =
 	| "two_factor.disabled"
 	| "two_factor.reset"
 	| "two_factor_policy.updated"
-	| "tenant.data_exported";
+	| "tenant.data_exported"
+	| "sso.configured"
+	| "sso.login_succeeded"
+	| "sso.login_failed";
 export type AuditLogResponse = { id: string; createdAt: string; actorName: string; action: AuditAction; targetType: string; targetLabel: string };
+export type SsoConfigurationResponse = { issuer: string; clientId: string; emailDomain: string; ssoOnly: boolean; clientSecretConfigured: boolean };
 export type SummaryResponse = { activeUserCount: number; invitedUserCount: number; roleCount: number };
 export type ImportRowError = { line: number; code: string };
 export type OrganizationImportResponse = { created: number; updated: number };
