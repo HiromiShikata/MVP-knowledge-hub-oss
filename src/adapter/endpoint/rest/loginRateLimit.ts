@@ -19,12 +19,6 @@ const withinLimit = async (binding: RateLimitBinding | undefined, key: string): 
 	}
 };
 
-/*
- * Every password login attempt is counted twice: once per (source address, account) pair and once per
- * source address. The pair counter stops one source from guessing one account; the address counter stops
- * one source from spraying many accounts. A different source address has its own pair counter, so a third
- * party cannot keep the account owner out.
- */
 export const enforceLoginAttemptLimit = async (request: Request, input: Input, environment: LoginRateLimitEnvironment): Promise<void> => {
 	const clientAddress = request.headers.get("cf-connecting-ip") ?? "unknown";
 	const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
