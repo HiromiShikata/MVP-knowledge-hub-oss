@@ -212,7 +212,7 @@ describe("two completed checkouts of one tenant arriving together", () => {
 		};
 		return { gateway, cancelled };
 	};
-	const useCaseWith = (gateway: PaymentGateway) =>
+	const billingUseCaseWith = (gateway: PaymentGateway) =>
 		new BillingUseCase(repository, () => gateway, { now: () => new Date(at) }, "https://app.example.test", new D1AuditLogRepository(env.DB));
 	const liveCountOf = async (tenantId: string) =>
 		(
@@ -236,7 +236,7 @@ describe("two completed checkouts of one tenant arriving together", () => {
 	it("keeps exactly one live subscription, cancels the other, and records both events and the audit entries", async () => {
 		const tenantId = "tenant-race-both";
 		const { gateway, cancelled } = gatewayWith(0);
-		const usecase = useCaseWith(gateway);
+		const usecase = billingUseCaseWith(gateway);
 		const results = await Promise.allSettled([
 			usecase.applyWebhookEvent(completion(tenantId, "evt-race-both-a", "sub-race-both-a")),
 			usecase.applyWebhookEvent(completion(tenantId, "evt-race-both-b", "sub-race-both-b")),
@@ -257,7 +257,7 @@ describe("two completed checkouts of one tenant arriving together", () => {
 	it("settles to one live subscription when the loser's cancellation failed and Stripe redelivers its event", async () => {
 		const tenantId = "tenant-race-retry";
 		const { gateway, cancelled } = gatewayWith(1);
-		const usecase = useCaseWith(gateway);
+		const usecase = billingUseCaseWith(gateway);
 		const results = await Promise.allSettled([
 			usecase.applyWebhookEvent(completion(tenantId, "evt-race-retry-a", "sub-race-retry-a")),
 			usecase.applyWebhookEvent(completion(tenantId, "evt-race-retry-b", "sub-race-retry-b")),

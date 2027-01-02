@@ -11,4 +11,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
   "include": ["src", "scripts", "*.ts"],
+  "exclude": ["src/web"],
 }
