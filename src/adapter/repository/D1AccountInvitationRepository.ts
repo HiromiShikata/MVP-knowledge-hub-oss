@@ -58,13 +58,13 @@ export class D1AccountInvitationRepository implements AccountInvitationRepositor
 	async accept(id: string, usedAt: string, user: User) {
 		const result = await this.database.batch([
 			this.database
+				.prepare(
+					"UPDATE users SET name=?,password_hash=?,status=?,consented_at=? WHERE id=? AND EXISTS (SELECT 1 FROM account_invitations WHERE id=? AND user_id=? AND used_at IS NULL)",
+				)
+				.bind(user.name, user.passwordHash, user.status, user.consentedAt, user.id, id, user.id),
+			this.database
 				.prepare("UPDATE account_invitations SET used_at=? WHERE id=? AND used_at IS NULL AND EXISTS (SELECT 1 FROM users WHERE id=?)")
 				.bind(usedAt, id, user.id),
-			this.database
-				.prepare(
-					"UPDATE users SET name=?,password_hash=?,status=?,consented_at=? WHERE id=? AND EXISTS (SELECT 1 FROM account_invitations WHERE id=? AND user_id=? AND used_at=?)",
-				)
-				.bind(user.name, user.passwordHash, user.status, user.consentedAt, user.id, id, user.id, usedAt),
 		]);
 		return result[0]?.meta.changes === 1 && result[1]?.meta.changes === 1;
 	}

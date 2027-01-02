@@ -75,8 +75,6 @@ const handleAuthenticated = async (request: Request, url: URL, repositories: Rep
 	if (!token || !current) throw new DomainError("unauthenticated");
 	if (isPaidAccessGateEnabled(environment.PAID_ACCESS_GATE ?? null))
 		await requirePaidAccess(new D1BillingRepository(environment.DB), current, request.method, url.pathname);
-	const billingResponse = await handleBilling({ request, url, environment, repositories, clock, current });
-	if (billingResponse) return billingResponse;
 	const twoFactor = new TwoFactorUseCase(repositories, new WebCryptoAesGcmSecretCipher(() => environment.SECRET_ENCRYPTION_KEY), clock);
 	if (url.pathname === "/api/sessions/current" && request.method === "DELETE") {
 		await sessions.delete(token);
@@ -93,6 +91,8 @@ const handleAuthenticated = async (request: Request, url: URL, repositories: Rep
 	}
 	if (!(url.pathname === "/api/me/two-factor" || url.pathname.startsWith("/api/me/two-factor/") || (url.pathname === "/api/me" && request.method === "GET")))
 		await twoFactor.requireSetupCompleted(current, current.tenant);
+	const billingResponse = await handleBilling({ request, url, environment, repositories, clock, current });
+	if (billingResponse) return billingResponse;
 	if (url.pathname === "/api/sign-up-settings") return handleSignUpSettings(request, current, environment, clock);
 	if (url.pathname === "/api/users" && request.method === "GET") {
 		const items = current.tenant
