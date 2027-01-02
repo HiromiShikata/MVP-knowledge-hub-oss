@@ -30,7 +30,7 @@ npm run test:integration
 
 The `Deploy staging` workflow deploys the Worker. It calls `.github/workflows/deploy-worker.yml`, which runs in the GitHub environment named by the caller.
 
-- `Deploy staging` (`deploy-staging.yml`) starts only from a manual dispatch and deploys to the environment `staging`.
+- `Deploy staging` (`deploy-staging.yml`) starts only from a push to the branch `staging` and deploys to the environment `staging`. No other push, pull request, or manual dispatch starts it.
 
 Each deployment runs these steps in order: check that every required name below has a value, render the Wrangler configuration into `.deploy/` (not committed), apply the D1 migrations with `--remote`, set the Worker secrets, deploy the Worker, and check that `WORKER_HEALTH_URL` reports the commit being deployed (`GITHUB_SHA`). A missing name stops the run before any Cloudflare command runs and names the missing input.
 

@@ -1,7 +1,8 @@
 name: Deploy staging
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [staging]
 
 permissions:
   contents: read
