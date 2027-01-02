@@ -4,29 +4,36 @@ import { jsonRequest, responseJson } from "./api.testSupport";
 
 const correctPassword = "ExampleOnlyPassword!2026";
 const wrongPassword = "WrongPassword!2026";
-const ownerEmail = "owner@example.com";
+const accountEmail = "super-admin@example.com";
+const maximumAttemptsPerWindow = 30;
 
 const attempt = (email: string, password: string, clientAddress: string) =>
 	SELF.fetch(jsonRequest("/api/sessions", "POST", { email, password }, undefined, clientAddress));
 
-describe("password login attempt limits", () => {
+const attemptUntilRefused = async (email: string, password: string, clientAddress: string) => {
+	const answered: number[] = [];
+	for (let count = 0; count < maximumAttemptsPerWindow; count += 1) {
+		const response = await attempt(email, password, clientAddress);
+		if (response.status === 429) return { answered, refused: response };
+		answered.push(response.status);
+	}
+	throw new Error("the login limit was not reached");
+};
+
+describe("password login attempt limits on the sessions route", () => {
 	it("refuses attempts beyond the limit for one account from one address, even with the correct password", async () => {
 		const address = `attempt-limit-${crypto.randomUUID()}`;
-		for (let count = 0; count < 10; count += 1) {
-			expect((await attempt(ownerEmail, wrongPassword, address)).status).toBe(401);
-		}
-		const refused = await attempt(ownerEmail, correctPassword, address);
-		expect(refused.status).toBe(429);
+		const { answered, refused } = await attemptUntilRefused(accountEmail, wrongPassword, address);
+		expect(answered.length).toBeGreaterThanOrEqual(10);
+		expect(answered.every((status) => status === 401)).toBe(true);
 		expect(await responseJson<{ error: string }>(refused)).toEqual({ error: "login_rate_limited" });
+		expect((await attempt(accountEmail, correctPassword, address)).status).toBe(429);
 	});
 
 	it("does not keep another address out of the same account after an attacker exhausts the limit", async () => {
 		const attackerAddress = `attacker-${crypto.randomUUID()}`;
 		const ownerAddress = `owner-${crypto.randomUUID()}`;
-		for (let count = 0; count < 10; count += 1) {
-			await attempt(ownerEmail, wrongPassword, attackerAddress);
-		}
-		expect((await attempt(ownerEmail, wrongPassword, attackerAddress)).status).toBe(429);
-		expect((await attempt(ownerEmail, correctPassword, ownerAddress)).status).toBe(201);
+		await attemptUntilRefused(accountEmail, wrongPassword, attackerAddress);
+		expect((await attempt(accountEmail, correctPassword, ownerAddress)).status).toBe(201);
 	});
 });

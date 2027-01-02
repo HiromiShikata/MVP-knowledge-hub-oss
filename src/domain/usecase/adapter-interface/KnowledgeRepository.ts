@@ -40,7 +40,6 @@ export type KnowledgeCitationRecord = {
 
 export type KnowledgeQuestionRecord = {
 	question: KnowledgeQuestion;
-	/** Organizations of every document the answer was generated from; null for records saved before this was recorded. */
 	evidenceOrganizationIds: string[] | null;
 	citations: KnowledgeCitationRecord[];
 };
