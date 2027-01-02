@@ -76,7 +76,11 @@ export type AuditAction =
 	| "two_factor.disabled"
 	| "two_factor.reset"
 	| "two_factor_policy.updated"
-	| "tenant.data_exported";
+	| "tenant.data_exported"
+	| "sign_up.opened"
+	| "sign_up.closed";
+export type SignUpSettingsResponse = { isOpen: boolean };
+export type SignUpConfirmationResponse = { tenant: { id: string; slug: string; name: string }; user: { id: string; email: string } };
 export type AuditLogResponse = { id: string; createdAt: string; actorName: string; action: AuditAction; targetType: string; targetLabel: string };
 export type SummaryResponse = { activeUserCount: number; invitedUserCount: number; roleCount: number };
 export type ImportRowError = { line: number; code: string };

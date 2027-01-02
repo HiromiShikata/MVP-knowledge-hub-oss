@@ -164,8 +164,18 @@ const errorValidator = objectShape({
 	rows: (value, path) => (value === undefined ? [] : arrayValidator(importRowErrorValidator)(value, path)),
 });
 
+const signUpSettingsValidator = objectShape({ isOpen: booleanValidator });
+const signUpConfirmationValidator = objectShape({
+	tenant: objectShape({ id: stringValidator, slug: stringValidator, name: stringValidator }),
+	user: objectShape({ id: stringValidator, email: stringValidator }),
+});
+
 const responseValidators: Record<string, ApiValidator> = {
 	"GET /api/health": objectShape({ commit: stringValidator }),
+	"POST /api/sign-ups": objectShape({ status: literalValidator(["accepted"]) }),
+	"POST /api/sign-up-confirmations/{token}": signUpConfirmationValidator,
+	"GET /api/sign-up-settings": signUpSettingsValidator,
+	"PUT /api/sign-up-settings": signUpSettingsValidator,
 	"POST /api/sessions": objectShape({ user: meValidator }),
 	"GET /api/invitations/{token}": invitationDetailValidator,
 	"POST /api/invitations/{token}/acceptance": objectShape({ user: meValidator }),

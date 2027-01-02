@@ -39,7 +39,11 @@ export type DomainErrorCode =
 	| "two_factor_already_enabled"
 	| "two_factor_not_enabled"
 	| "two_factor_enrollment_missing"
-	| "two_factor_setup_required";
+	| "two_factor_setup_required"
+	| "sign_up_closed"
+	| "sign_up_not_found"
+	| "sign_up_expired"
+	| "sign_up_used";
 
 export type DomainErrorValue = string | number | boolean | null;
 
