@@ -1,11 +1,12 @@
 import { SELF } from "cloudflare:test";
 
-export const jsonRequest = (path: string, method = "GET", body?: unknown, cookie?: string) =>
+export const jsonRequest = (path: string, method = "GET", body?: unknown, cookie?: string, clientAddress: string = crypto.randomUUID()) =>
 	new Request(`https://test.invalid${path}`, {
 		method,
 		headers: {
 			...(body === undefined ? {} : { "content-type": "application/json" }),
 			...(cookie === undefined ? {} : { cookie }),
+			"cf-connecting-ip": clientAddress,
 		},
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
