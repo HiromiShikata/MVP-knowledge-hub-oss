@@ -64,7 +64,11 @@ export const tenantTablePolicies: Record<TenantOwnedTable, TenantTablePolicy> = 
 		"content_hash",
 		"fetched_at",
 	]),
-	knowledge_questions: tenantColumn("knowledge_questions", ["id", "tenant_id", "user_id", "question", "status", "answer", "created_at"], ["evidence_organization_ids"]),
+	knowledge_questions: tenantColumn(
+		"knowledge_questions",
+		["id", "tenant_id", "user_id", "question", "status", "answer", "created_at"],
+		["evidence_organization_ids"],
+	),
 	knowledge_answer_citations: tenantColumn("knowledge_answer_citations", ["id", "tenant_id", "question_id", "citation_number", "version_id"]),
 	question_quota_entries: {
 		table: "question_quota_entries",
