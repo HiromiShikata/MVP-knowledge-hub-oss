@@ -2,6 +2,7 @@ import { isPaidAccessGateEnabled } from "../../../domain/policy/billingPolicy";
 import { isContractEndEnabled } from "../../../domain/policy/tenantDataPolicy";
 import { ErrorNotificationDigestUseCase } from "../../../domain/usecase/ErrorNotificationDigestUseCase";
 import type { ScheduledJob } from "../../../domain/usecase/ScheduledJobUseCase";
+import { SsoTransactionCleanupUseCase } from "../../../domain/usecase/SsoTransactionCleanupUseCase";
 import { TenantDataDeletionUseCase } from "../../../domain/usecase/TenantDataDeletionUseCase";
 import { createErrorNotificationDependencies, type MailEnvironment } from "../../mail/reportUnexpectedError";
 import { D1TenantDataRepository } from "../../repository/D1TenantDataRepository";
@@ -21,5 +22,9 @@ export const createScheduledJobs = (environment: MailEnvironment & { CONTRACT_EN
 			const { mailSender, settings } = createErrorNotificationDependencies(environment);
 			await new TenantDataDeletionUseCase(new D1TenantDataRepository(environment.DB), clock, mailSender, settings).deleteExpiredTenants();
 		},
+	},
+	{
+		name: "sso-transaction-cleanup",
+		run: async (repositories, clock) => new SsoTransactionCleanupUseCase(repositories, clock).deleteExpired(),
 	},
 ];

@@ -5,7 +5,7 @@ import type { AuditAction } from "../../domain/usecase/output";
 type AuditLogRow = {
 	id: string;
 	tenant_id: string;
-	actor_user_id: string;
+	actor_user_id: string | null;
 	action: AuditAction;
 	target_type: string;
 	target_id: string;

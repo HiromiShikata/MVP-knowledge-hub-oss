@@ -14,33 +14,44 @@ import { TwoFactorUseCase } from "./TwoFactorUseCase";
 
 export const sessionLifetimeSeconds = 12 * 60 * 60;
 
+export type LoginStart =
+	{ kind: "session"; token: string; current: CurrentUser } | { kind: "second_factor_required"; challengeToken: string; challengeExpiresAt: string };
+
 export class SessionUseCase {
 	constructor(
 		private readonly repositories: Repositories,
 		private readonly clock: Clock,
 	) {}
 
-	async create(
-		input: Input,
-	): Promise<
-		{ kind: "session"; token: string; current: CurrentUser } | { kind: "second_factor_required"; challengeToken: string; challengeExpiresAt: string }
-	> {
+	async create(input: Input): Promise<LoginStart> {
 		const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
 		const password = typeof input.password === "string" ? input.password : "";
 		const user = await this.repositories.users.findByEmail(email);
 		if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) throw new DomainError("invalid_credentials");
 		const current = await this.currentUserOf(user.id);
 		if (!current) throw new DomainError("invalid_credentials");
+		await this.requirePasswordLoginAllowed(current);
+		return this.beginSession(current);
+	}
+
+	async beginSession(current: CurrentUser): Promise<LoginStart> {
 		const twoFactors = this.repositories.twoFactors;
 		if (!twoFactors) throw new Error("two-factor repositories are not configured");
-		const factor = await twoFactors.find(user.id);
+		const factor = await twoFactors.find(current.user.id);
 		if (factor?.enabledAt) {
 			return {
 				kind: "second_factor_required",
-				...(await new TwoFactorUseCase(this.repositories, unavailableSecretCipher, this.clock).createSecondFactorChallenge(user)),
+				...(await new TwoFactorUseCase(this.repositories, unavailableSecretCipher, this.clock).createSecondFactorChallenge(current.user)),
 			};
 		}
-		return { kind: "session", token: await this.open(user), current };
+		return { kind: "session", token: await this.open(current.user), current };
+	}
+
+	private async requirePasswordLoginAllowed(current: CurrentUser) {
+		if (!current.tenant || current.actor.roles.some((role) => role.isOwner)) return;
+		const configurations = this.repositories.tenantSsoConfigurations;
+		if (!configurations) throw new Error("SSO repositories are not configured");
+		if ((await configurations.find(current.tenant.id))?.ssoOnly) throw new DomainError("sso_required");
 	}
 
 	async open(user: User) {

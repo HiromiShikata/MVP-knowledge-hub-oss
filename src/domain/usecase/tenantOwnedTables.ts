@@ -30,6 +30,8 @@ export const tenantOwnedTables = [
 	"user_two_factors",
 	"user_backup_codes",
 	"second_factor_challenges",
+	"tenant_sso_configurations",
+	"sso_transactions",
 ] as const;
 
 export const globalTables = ["permissions", "error_notifications", "error_digests", "plans", "stripe_events", "tenant_data_deletions"] as const;

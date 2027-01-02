@@ -147,6 +147,18 @@ export const tenantTablePolicies: Record<TenantOwnedTable, TenantTablePolicy> = 
 		scope: "users_of_tenant",
 		reason: "second factor challenge token hashes are credentials",
 	},
+	tenant_sso_configurations: {
+		table: "tenant_sso_configurations",
+		exported: false,
+		scope: "tenant_column",
+		reason: "the client secret is a credential",
+	},
+	sso_transactions: {
+		table: "sso_transactions",
+		exported: false,
+		scope: "tenant_column",
+		reason: "in-flight login records hold credentials",
+	},
 };
 
 export const tenantDeletionOrder: readonly TenantOwnedTable[] = [
@@ -169,6 +181,8 @@ export const tenantDeletionOrder: readonly TenantOwnedTable[] = [
 	"audit_logs",
 	"checkout_sessions",
 	"subscriptions",
+	"sso_transactions",
+	"tenant_sso_configurations",
 	"tenant_two_factor_policies",
 	"organizations",
 	"roles",

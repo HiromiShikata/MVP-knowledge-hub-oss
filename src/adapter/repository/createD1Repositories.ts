@@ -6,7 +6,9 @@ import { D1OrganizationRepository } from "./D1OrganizationRepository";
 import { D1RoleRepository } from "./D1RoleRepository";
 import { D1SecondFactorChallengeRepository } from "./D1SecondFactorChallengeRepository";
 import { D1SessionRepository } from "./D1SessionRepository";
+import { D1SsoTransactionRepository } from "./D1SsoTransactionRepository";
 import { D1TenantRepository } from "./D1TenantRepository";
+import { D1TenantSsoConfigurationRepository } from "./D1TenantSsoConfigurationRepository";
 import { D1TenantTwoFactorPolicyRepository } from "./D1TenantTwoFactorPolicyRepository";
 import { D1UserBackupCodeRepository } from "./D1UserBackupCodeRepository";
 import { D1UserRepository } from "./D1UserRepository";
@@ -25,4 +27,6 @@ export const createD1Repositories = (database: D1Database): Repositories => ({
 	backupCodes: new D1UserBackupCodeRepository(database),
 	secondFactorChallenges: new D1SecondFactorChallengeRepository(database),
 	twoFactorPolicies: new D1TenantTwoFactorPolicyRepository(database),
+	tenantSsoConfigurations: new D1TenantSsoConfigurationRepository(database),
+	ssoTransactions: new D1SsoTransactionRepository(database),
 });

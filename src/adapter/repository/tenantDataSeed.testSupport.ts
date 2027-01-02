@@ -43,6 +43,25 @@ export const seedTenant = async (
 			.prepare("INSERT INTO sessions (id,user_id,token_hash,expires_at,created_at) VALUES (?,?,?,?,?)")
 			.bind(`${tenantId}-session`, owner, `${tenantId}-session-token-hash`, "2099-01-01T00:00:00.000Z", createdAt),
 		database.prepare("INSERT INTO tenant_two_factor_policies (tenant_id,required) VALUES (?,0)").bind(tenantId),
+		database
+			.prepare(
+				"INSERT INTO tenant_sso_configurations (tenant_id,issuer,client_id,client_secret_ciphertext,email_domain,sso_only,updated_at) VALUES (?,?,?,?,?,0,?)",
+			)
+			.bind(tenantId, `https://${tenantId}.example.com`, `${tenantId}-client`, `${tenantId}-client-secret-ciphertext`, `${tenantId}.example.com`, createdAt),
+		database
+			.prepare(
+				"INSERT INTO sso_transactions (id,tenant_id,state_hash,browser_hash,nonce_hash,code_verifier_ciphertext,expires_at,used_at,consented_at,created_at) VALUES (?,?,?,?,?,?,?,NULL,NULL,?)",
+			)
+			.bind(
+				`${tenantId}-sso`,
+				tenantId,
+				`${tenantId}-state-hash`,
+				`${tenantId}-browser-hash`,
+				`${tenantId}-nonce-hash`,
+				`${tenantId}-code-verifier-ciphertext`,
+				"2099-01-01T00:00:00.000Z",
+				createdAt,
+			),
 		database.prepare("INSERT INTO user_two_factors (user_id,secret_ciphertext) VALUES (?,?)").bind(owner, `${tenantId}-two-factor-ciphertext`),
 		database.prepare("INSERT INTO user_backup_codes (user_id,code_hash,created_at) VALUES (?,?,?)").bind(owner, `${tenantId}-backup-code-hash`, createdAt),
 		database
@@ -109,6 +128,8 @@ export const seededRowCounts = (hasSubscription: boolean): Record<string, number
 	sessions: 1,
 	password_resets: 1,
 	tenant_two_factor_policies: 1,
+	tenant_sso_configurations: 1,
+	sso_transactions: 1,
 	user_two_factors: 1,
 	user_backup_codes: 1,
 	second_factor_challenges: 1,

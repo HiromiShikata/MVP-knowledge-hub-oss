@@ -39,7 +39,17 @@ export type DomainErrorCode =
 	| "two_factor_already_enabled"
 	| "two_factor_not_enabled"
 	| "two_factor_enrollment_missing"
-	| "two_factor_setup_required";
+	| "two_factor_setup_required"
+	| "sso_not_configured"
+	| "sso_domain_taken"
+	| "sso_required"
+	| "sso_state_invalid"
+	| "sso_token_invalid"
+	| "sso_email_unverified"
+	| "sso_user_not_allowed"
+	| "sso_provider_error"
+	| "sso_consent_required"
+	| "public_app_url_not_configured";
 
 export type DomainErrorValue = string | number | boolean | null;
 

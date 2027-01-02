@@ -4,7 +4,8 @@ import type { Clock } from "../../../domain/usecase/adapter-interface/Clock";
 import type { Repositories } from "../../../domain/usecase/adapter-interface/Repositories";
 import { requirePaidAccess } from "../../../domain/usecase/BillingUseCase";
 import { DomainError } from "../../../domain/usecase/DomainError";
-import { SessionUseCase, toMeResponse } from "../../../domain/usecase/SessionUseCase";
+import { type LoginStart, SessionUseCase, toMeResponse } from "../../../domain/usecase/SessionUseCase";
+import { SsoLoginUseCase } from "../../../domain/usecase/SsoLoginUseCase";
 import { TenantUseCase } from "../../../domain/usecase/TenantUseCase";
 import { TwoFactorUseCase } from "../../../domain/usecase/TwoFactorUseCase";
 import { UserUseCase } from "../../../domain/usecase/UserUseCase";
@@ -13,8 +14,9 @@ import { WebCryptoAesGcmSecretCipher } from "../../crypto/WebCryptoAesGcmSecretC
 import { reportUnexpectedError } from "../../mail/reportUnexpectedError";
 import { createD1Repositories } from "../../repository/createD1Repositories";
 import { D1BillingRepository } from "../../repository/D1BillingRepository";
+import { JoseOpenIdProvider } from "../../sso/JoseOpenIdProvider";
 import { type BillingEnvironment, handleBilling } from "./billingEndpoint";
-import { errorResponse, json, noContent, pageParameters, readInput, sessionCookie, sessionToken } from "./http";
+import { cookieValue, errorResponse, json, noContent, pageParameters, readInput, sessionCookie, sessionToken, ssoTransactionCookie } from "./http";
 import { handlePasswordReset } from "./passwordReset";
 import { handleStripeWebhook } from "./stripeWebhook";
 import { tenantRoutes } from "./tenantRoutes";
@@ -37,13 +39,37 @@ const requireSameOrigin = (request: Request, url: URL) => {
 	if (request.method !== "GET" && origin && origin !== url.origin) throw new DomainError("forbidden");
 };
 
+const sessionResponse = (request: Request, result: LoginStart) => {
+	if (result.kind === "second_factor_required")
+		return json({ secondFactorRequired: true, challengeToken: result.challengeToken, challengeExpiresAt: result.challengeExpiresAt });
+	return json({ user: toMeResponse(result.current) }, 201, { "set-cookie": sessionCookie(request, result.token) });
+};
+
+const ssoLogin = (repositories: Repositories, clock: Clock, environment: ApiEnvironment) =>
+	new SsoLoginUseCase(
+		repositories,
+		clock,
+		new WebCryptoAesGcmSecretCipher(() => environment.SECRET_ENCRYPTION_KEY),
+		new JoseOpenIdProvider((target, init) => fetch(target, init)),
+	);
+
 const handlePublic = async (request: Request, url: URL, repositories: Repositories, clock: Clock, environment: ApiEnvironment) => {
 	if (url.pathname === "/api/stripe/webhook" && request.method === "POST") return handleStripeWebhook(request, environment, clock);
-	if (url.pathname === "/api/sessions" && request.method === "POST") {
-		const result = await new SessionUseCase(repositories, clock).create(await readInput(request));
-		if (result.kind === "second_factor_required")
-			return json({ secondFactorRequired: true, challengeToken: result.challengeToken, challengeExpiresAt: result.challengeExpiresAt });
-		return json({ user: toMeResponse(result.current) }, 201, { "set-cookie": sessionCookie(request, result.token) });
+	const appOrigin = environment.PUBLIC_APP_URL?.trim() ?? null;
+	if (url.pathname === "/api/sessions" && request.method === "POST")
+		return sessionResponse(request, await new SessionUseCase(repositories, clock).create(await readInput(request)));
+	if (url.pathname === "/api/sso/authorizations" && request.method === "POST") {
+		const started = await ssoLogin(repositories, clock, environment).startAuthorization(await readInput(request), appOrigin);
+		return json({ authorizationUrl: started.authorizationUrl, expiresAt: started.expiresAt }, 201, {
+			"set-cookie": ssoTransactionCookie(request, started.browserToken),
+		});
+	}
+	if (url.pathname === "/api/sso/callback" && request.method === "GET") {
+		const result = await ssoLogin(repositories, clock, environment).completeAuthorization(
+			{ state: url.searchParams.get("state"), code: url.searchParams.get("code"), browserToken: cookieValue(request, "sso_transaction") },
+			appOrigin,
+		);
+		return sessionResponse(request, result);
 	}
 	if (url.pathname === "/api/sessions/second-factor" && request.method === "POST") {
 		const result = await new TwoFactorUseCase(

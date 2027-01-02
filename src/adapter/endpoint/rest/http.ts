@@ -1,6 +1,7 @@
 import { DomainError, type DomainErrorCode } from "../../../domain/usecase/DomainError";
 import type { Input } from "../../../domain/usecase/input";
 import { sessionLifetimeSeconds } from "../../../domain/usecase/SessionUseCase";
+import { ssoTransactionLifetimeSeconds } from "../../../domain/usecase/SsoLoginUseCase";
 
 const statusByCode: Record<DomainErrorCode, number> = {
 	invalid_input: 400,
@@ -42,6 +43,16 @@ const statusByCode: Record<DomainErrorCode, number> = {
 	two_factor_not_enabled: 409,
 	two_factor_enrollment_missing: 409,
 	two_factor_setup_required: 403,
+	sso_not_configured: 404,
+	sso_domain_taken: 409,
+	sso_required: 403,
+	sso_state_invalid: 401,
+	sso_token_invalid: 401,
+	sso_email_unverified: 401,
+	sso_user_not_allowed: 401,
+	sso_provider_error: 502,
+	sso_consent_required: 403,
+	public_app_url_not_configured: 503,
 };
 
 const maximumBodyBytes = 1_000_000;
@@ -76,6 +87,13 @@ export const readInput = async (request: Request): Promise<Input> => {
 };
 
 export const sessionToken = (request: Request) => request.headers.get("cookie")?.match(/(?:^|;\s*)session=([^;]+)/)?.[1] ?? null;
+
+export const cookieValue = (request: Request, name: string) => request.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))?.[1] ?? null;
+
+export const ssoTransactionCookie = (request: Request, token: string) => {
+	const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+	return `sso_transaction=${token}; Path=/api/sso; HttpOnly${secure}; SameSite=Lax; Max-Age=${token ? ssoTransactionLifetimeSeconds : 0}`;
+};
 
 export const sessionCookie = (request: Request, token: string) => {
 	const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
